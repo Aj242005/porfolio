@@ -10,11 +10,11 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AKSHIT JAIN // LUNAR RELAY",
+  title: "Akshit Jain",
   description:
     "A mission portfolio. You have been assigned a task: get the rover to the safest location. AI/ML engineer Akshit Jain builds agentic systems — dock at every station to see the work.",
   openGraph: {
-    title: "AKSHIT JAIN // LUNAR RELAY",
+    title: "Akshit Jain",
     description:
       "You are the last hope of humanity. Dock at every station. — the portfolio of Akshit Jain, AI/ML engineer.",
     type: "website",
