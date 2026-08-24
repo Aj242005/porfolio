@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Stars, useGLTF } from "@react-three/drei";
@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { useMission } from "./store";
 import { STATIONS, BASE, SPAWN } from "./stations";
 import { terrainHeight } from "./terrain";
-import { Rover } from "./moon/Rover";
+import { Rover, roverControls } from "./moon/Rover";
 import { Minimap } from "./moon/Minimap";
 import { TiltControls } from "./moon/TiltControls";
 import { DockingStationMarker } from "./DockingStationMarker";
@@ -165,7 +165,7 @@ function MissionClock() {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const tick = () => {
-      if (ref.current) ref.current.textContent = new Date().toISOString().slice(11, 19) + "Z";
+      if (ref.current) ref.current.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
     };
     tick();
     const t = setInterval(tick, 1000);
@@ -260,6 +260,8 @@ export default function MoonExperience({ onReady }: { onReady?: () => void }) {
 
       <TiltBridge gammaRef={gammaRef} />
       <Minimap />
+      <MobileControls />
+      <InstructionsPopup />
       <StationDossier />
       <FinaleCard />
     </>
@@ -358,3 +360,131 @@ function FinaleCard() {
     </div>
   );
 }
+
+/** Mobile boost + jump touch buttons — only renders on touch devices. */
+function MobileControls() {
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
+
+  useEffect(() => {
+    setIsTouchDevice("ontouchstart" in window || navigator.maxTouchPoints > 0);
+  }, []);
+
+  const onBoostDown = useCallback(() => { roverControls.boost = true; }, []);
+  const onBoostUp = useCallback(() => { roverControls.boost = false; }, []);
+  const onJump = useCallback(() => { roverControls.jumpQueued = true; }, []);
+
+  // Clean up boost on unmount / tab switch
+  useEffect(() => {
+    const release = () => { roverControls.boost = false; };
+    window.addEventListener("blur", release);
+    document.addEventListener("visibilitychange", release);
+    return () => {
+      window.removeEventListener("blur", release);
+      document.removeEventListener("visibilitychange", release);
+      release();
+    };
+  }, []);
+
+  if (!isTouchDevice) return null;
+
+  return (
+    <div className="mobile-controls" aria-label="Touch controls">
+      <button
+        className="mobile-btn mobile-boost"
+        onPointerDown={onBoostDown}
+        onPointerUp={onBoostUp}
+        onPointerLeave={onBoostUp}
+        onPointerCancel={onBoostUp}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <span className="mobile-btn-icon">⚡</span>
+        <span className="mobile-btn-label">BOOST</span>
+      </button>
+      <button
+        className="mobile-btn mobile-jump"
+        onPointerDown={onJump}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <span className="mobile-btn-icon">↑</span>
+        <span className="mobile-btn-label">JUMP</span>
+      </button>
+    </div>
+  );
+}
+
+/** Instructions popup — appears once when the moon phase starts. */
+function InstructionsPopup() {
+  const [visible, setVisible] = useState(true);
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const mobile = "ontouchstart" in window || navigator.maxTouchPoints > 0 || window.innerWidth < 768;
+    setIsMobile(mobile);
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <div className="instructions-overlay" onClick={() => setVisible(false)}>
+      <div className="instructions-popup" onClick={(e) => e.stopPropagation()}>
+        <div className="instructions-header">
+          <span className="instructions-signal">MISSION BRIEFING // CONTROLS</span>
+        </div>
+        <div className="instructions-body">
+          {isMobile ? (
+            <>
+              <div className="instr-section">
+                <h3>NAVIGATION</h3>
+                <ul>
+                  <li><span className="instr-key">TAP MAP</span> Tap any point on the minimap to auto-drive there</li>
+                  <li><span className="instr-key">TAP STATION</span> Tap a station dot to navigate to it</li>
+                </ul>
+              </div>
+              <div className="instr-section">
+                <h3>TILT STEERING</h3>
+                <ul>
+                  <li><span className="instr-key">TILT DEVICE</span> Enable tilt to steer by tilting your phone</li>
+                </ul>
+              </div>
+              <div className="instr-section">
+                <h3>ACTIONS</h3>
+                <ul>
+                  <li><span className="instr-key">HOLD ⚡</span> Press and hold the boost button for speed boost</li>
+                  <li><span className="instr-key">TAP ↑</span> Tap the jump button to jump</li>
+                </ul>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="instr-section">
+                <h3>KEYBOARD</h3>
+                <ul>
+                  <li><span className="instr-key">W A S D</span> or <span className="instr-key">↑ ← ↓ →</span> Drive and steer the rover</li>
+                  <li><span className="instr-key">SHIFT</span> Hold for speed boost</li>
+                  <li><span className="instr-key">SPACE</span> Jump</li>
+                </ul>
+              </div>
+              <div className="instr-section">
+                <h3>MOUSE</h3>
+                <ul>
+                  <li><span className="instr-key">DRAG</span> Click and drag to orbit the camera</li>
+                </ul>
+              </div>
+              <div className="instr-section">
+                <h3>MAP</h3>
+                <ul>
+                  <li><span className="instr-key">TAP MAP</span> Click any point on the minimap to auto-drive</li>
+                  <li><span className="instr-key">TAP STATION</span> Click a station dot for quick travel</li>
+                </ul>
+              </div>
+            </>
+          )}
+        </div>
+        <button className="instructions-dismiss" onClick={() => setVisible(false)}>
+          BEGIN MISSION →
+        </button>
+      </div>
+    </div>
+  );
+}
+

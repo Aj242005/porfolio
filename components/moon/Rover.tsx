@@ -8,15 +8,18 @@ import { STATIONS, BASE, SPAWN } from "../stations";
 import { terrainHeight, WORLD_HALF } from "../terrain";
 import { roverState } from "../roverBus";
 
-const TAP_SPEED = 6.2;
-const KEYS_SPEED = 7.5;
+const TAP_SPEED = 9.3;
+const KEYS_SPEED = 11.2;
 const TURN_RATE = 1.9;
 const DOCK_RADIUS = 3;
 const ACTIVE_RADIUS = 10;
 const FINALE_RADIUS = 8;
-const BOOST_MULTIPLIER = 1.8;
-const JUMP_SPEED = 8;
+const BOOST_MULTIPLIER = 2.0;
+const JUMP_SPEED = 9.6;
 const GRAVITY = 22;
+
+/** Mutable bus for mobile touch controls — written by DOM buttons, read by the frame loop. */
+export const roverControls = { boost: false, jumpQueued: false };
 
 function wrapAngle(a: number) {
   while (a > Math.PI) a -= Math.PI * 2;
@@ -139,9 +142,9 @@ export function Rover({ gammaRef, onReady }: { gammaRef: React.MutableRefObject<
       if (distance < 2.3) store.navigateTo(null);
       else { const diff = wrapAngle(Math.atan2(dx, dz) - heading.current); heading.current += THREE.MathUtils.clamp(diff, -TURN_RATE * 1.7 * dt, TURN_RATE * 1.7 * dt); speed = TAP_SPEED * (Math.abs(diff) > 1.15 ? 0.32 : 1); }
     }
-    boostRef.current = store.controlMode === "keys" && !!keys.current.shift && speed > 0;
+    boostRef.current = (store.controlMode === "keys" && !!keys.current.shift && speed > 0) || (roverControls.boost && speed > 0);
     if (boostRef.current) speed *= BOOST_MULTIPLIER;
-    if (jumpQueued.current && jumpOffset.current <= 0) { jumpVelocity.current = JUMP_SPEED; jumpQueued.current = false; }
+    if ((jumpQueued.current || roverControls.jumpQueued) && jumpOffset.current <= 0) { jumpVelocity.current = JUMP_SPEED; jumpQueued.current = false; roverControls.jumpQueued = false; }
     if (jumpOffset.current > 0 || jumpVelocity.current > 0) {
       jumpVelocity.current -= GRAVITY * dt;
       jumpOffset.current += jumpVelocity.current * dt;

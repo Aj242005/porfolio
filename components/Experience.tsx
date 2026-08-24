@@ -42,11 +42,9 @@ export default function Experience() {
   const [warping, setWarping] = useState(false);
   const flashRef = useRef<HTMLDivElement>(null);
 
-  // guardrail: reduced motion → straight to the static resume
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      window.location.replace("/resume");
-    }
+    // deferred sessionStorage check — runs after hydration to avoid SSR mismatch
+    useMission.getState().hydratePhase();
   }, []);
 
   // guardrail: audio toggle + ambient hum once the sky is up

@@ -15,23 +15,11 @@ export type ControlMode = "tap" | "tilt" | "keys";
 
 type NavTarget = { x: number; z: number; stationId?: string } | null;
 
-function initialPhase(): Phase {
-  if (typeof window !== "undefined") {
-    try {
-      if (sessionStorage.getItem("mj:return")) {
-        sessionStorage.removeItem("mj:return");
-        return "choice";
-      }
-    } catch {
-      /* private mode */
-    }
-  }
-  return "boot";
-}
-
 interface MissionState {
   phase: Phase;
   setPhase: (p: Phase) => void;
+  /** Call once after mount to check sessionStorage for a return flag. */
+  hydratePhase: () => void;
   visitedStations: Set<string>;
   markVisited: (id: string) => void;
   activeStation: string | null;
@@ -50,8 +38,18 @@ interface MissionState {
 }
 
 export const useMission = create<MissionState>((set) => ({
-  phase: initialPhase(),
+  phase: "boot" as Phase,
   setPhase: (phase) => set({ phase }),
+  hydratePhase: () => {
+    try {
+      if (typeof window !== "undefined" && sessionStorage.getItem("mj:return")) {
+        sessionStorage.removeItem("mj:return");
+        set({ phase: "choice" });
+      }
+    } catch {
+      /* private mode */
+    }
+  },
   visitedStations: new Set<string>(),
   markVisited: (id) =>
     set((s) => {
