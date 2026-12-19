@@ -1404,7 +1404,7 @@
     510 clamp(15px, 1.26vw, 24px) / 1.58 "Manrope Variable",
     sans-serif;
   letter-spacing: -0.016em;
-  text-wrap: pretty;
+  text-wrap: balance;
   color: #2d4355;
 }
 .air .fold-launch {
@@ -1483,7 +1483,8 @@
   top: 3%;
   height: 92%;
 }
-.miniature canvas {
+.miniature canvas,
+.air .computer-preview {
   width: 100%;
   height: 93%;
   cursor: grab;
@@ -1494,7 +1495,7 @@
 .miniature canvas:active {
   cursor: grabbing;
 }
-.island-index {
+.project-index {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1506,10 +1507,10 @@
   white-space: nowrap;
   color: var(--navy);
 }
-.island-index button {
+.project-index button {
   width: 44px;
 }
-.island-index button:hover {
+.project-index button:hover {
   color: var(--red);
 }
 .air .featured-stop {
@@ -1579,7 +1580,8 @@
     width: 100%;
     height: 45.5%;
   }
-  .miniature canvas {
+  .miniature canvas,
+  .air .computer-preview {
     height: calc(100% - 48px);
   }
   .invitation .actions {
@@ -1619,8 +1621,11 @@
   .invitation .fold-launch {
     font-size: 1.45em;
   }
-  .miniature canvas {
-    height: calc(100% - 40px);
+  .miniature canvas,
+  .air .computer-preview {
+    height: calc(100% - 72px);
+    position: absolute;
+    bottom: 40px;
   }
   .featured-stop small {
     font-size: 15px;
@@ -1668,11 +1673,20 @@
     bottom: 1%;
   }
 }
-.miniature:not(.ready)::before {
-  content: "";
+.air .miniature .computer-preview {
   position: absolute;
-  inset: 0 0 48px;
-  background: url(/flight/island.webp) center/contain no-repeat;
+  left: 0;
+  top: 0;
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  .air .miniature .computer-preview {
+    top: auto;
+  }
 }
 .autopilot {
   display: flex;

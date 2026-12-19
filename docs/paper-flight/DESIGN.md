@@ -4,11 +4,11 @@ This document covers Akshit Jain’s portfolio at `/`. The previous [terminal de
 
 ## The cover
 
-![Project island](cover.jpg)
+![Akshit’s project computer and rocket](cover.jpg)
 
-Drag the island sideways to browse seven projects. Select the title below it to open a project without flying. The chevrons and keyboard arrows also cycle through the projects. Drag vertically to tilt the view.
+Swipe the computer sideways or tap the left or right half of its keyboard to browse seven projects. Each has a pixel illustration and a short description on the screen. Tap the monitor or the title beneath it to open the selected project. The chevrons and keyboard arrows also cycle through projects. Enter opens the selection.
 
-The Eiffel Tower, the Leaning Tower of Pisa, India Gate, Qutub Minar and the Lotus Temple share their geometry with the flight world. The island is a scenic preview. Positions and scales change in flight to leave room for runways and low passes.
+The rocket opens LLM Dock directly. The paper plane starts flight mode, where you can explore the Eiffel Tower, the Leaning Tower of Pisa, India Gate, Qutub Minar and the Lotus Temple.
 
 Doodle opens an optional drawing pad. Only visitors can put a mark on the plane. The notebook opens all seven projects, the biography, résumé and contact information without requiring a flight. The small moon inside it opens the earlier rover experience.
 
@@ -61,4 +61,4 @@ Fly home or land at the home field to make a postcard. Each visited project earn
 
 Use `npm ci` and `npm run dev` locally. Run `npm test` to check guided routes, manual landing, rollout, low passes, compass behaviour and boundaries. Use `npm run build` for a production build.
 
-The catalogue is in `components/stations.ts`. Inside `components/flight`, see `models.ts` for landmarks, `island.ts` for the cover, `delhi.ts` for the full city, `airspace.ts` for camera and rendering, and `navigation.ts` for the flight model. The original [concept sketches](README.md) predate the international cover and manual runway controls.
+The catalogue is in `components/stations.ts`. Inside `components/flight`, see `models.ts` for landmarks, `workstation.ts` for the cover, `display.ts` for the screen artwork, `delhi.ts` for the full city, `airspace.ts` for camera and rendering, and `navigation.ts` for the flight model. The original [concept sketches](README.md) predate the project computer and manual runway controls.

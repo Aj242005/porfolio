@@ -3,7 +3,7 @@
 
 **One sheet leaves Akshit’s desk as a letter of introduction. It comes back as a record of the visitor’s flight.**
 
-These are the original concept frames. See the [implemented experience and controls](DESIGN.md) for the current design. The current version opens on a rotatable island. It includes a plain paper plane, an interactive notebook, international landmarks and manual runway landings.
+These are the original concept frames. See the [implemented experience and controls](DESIGN.md) for the current design. The current version opens on a 3D computer that displays the projects. It includes a plain paper plane, an interactive notebook, international landmarks and manual runway landings.
 
 ## 1 · The letter
 

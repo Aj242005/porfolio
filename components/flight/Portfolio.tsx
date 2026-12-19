@@ -169,7 +169,7 @@ export default function Portfolio() {
             </h1>
             <p>AI &amp; Machine Learning Engineer</p>
             <p className="route-intro">
-              Fly a paper plane through my portfolio. Each runway opens a project you can try.
+              Tap the monitor to explore a project, or fly a paper plane to its runway.
             </p>
             <div className="actions">
               <button className="fold-launch" onClick={launch}>
@@ -195,7 +195,7 @@ export default function Portfolio() {
               </button>
             </div>
           </div>
-          <Miniature mark={mark} reduced={reduced} open={open} />
+          <Miniature mark={mark} reduced={reduced} open={open} launch={launch} />
           <button className="cover-book" onClick={() => open("book")}>
             Explore my projects <ArrowUpRight />
           </button>
@@ -315,13 +315,15 @@ function Miniature({
   reduced,
   mark,
   open,
+  launch,
 }: {
   reduced: boolean;
   mark: Mark;
   open: (project: number) => void;
+  launch: () => void;
 }) {
   const [index, setIndex] = useState(0);
-  const controller = useRef<ReturnType<typeof import("./island").island> | null>(null);
+  const controller = useRef<ReturnType<typeof import("./workstation").workstation> | null>(null);
   const first = useRef(0);
   function browse(step: number) {
     if (controller.current) controller.current.turn(step);
@@ -342,10 +344,10 @@ function Miniature({
     node.addEventListener("webglcontextlost", fail);
     if (!node.getContext("webgl2", { alpha: true, antialias: true })) fail();
     else
-      void import("./island")
-        .then(({ island }) => {
+      void import("./workstation")
+        .then(({ workstation }) => {
           if (disposed) return;
-          controller.current = island(node, reduced, mark, STATIONS.length, first.current, setIndex);
+          controller.current = workstation(node, reduced, mark, first.current, setIndex, open, launch);
           setStatus("ready");
         })
         .catch(fail);
@@ -363,10 +365,19 @@ function Miniature({
     <div className={"miniature " + status}>
       <canvas
         ref={surface}
+        aria-hidden={status !== "ready"}
         tabIndex={status === "ready" ? 0 : -1}
-        aria-label="Project island. Drag sideways or use the left and right arrow keys to browse projects. Drag vertically to tilt the island."
+        aria-label="Project computer. Swipe or use the left and right arrows to browse. Press Enter or tap the screen to open a project. The rocket opens LLM Dock. The plane starts a flight."
       />
-      <div className="island-index" role="group" aria-label="Browse projects">
+      {status !== "ready" && (
+        <button
+          className="computer-preview"
+          style={{ backgroundImage: `url(/flight/monitor-${STATIONS[index].id}.webp)` }}
+          onClick={() => open(index)}
+          aria-label={`Explore ${STATIONS[index].title}`}
+        />
+      )}
+      <div className="project-index" role="group" aria-label="Browse projects">
         <button aria-label="Previous project" onClick={() => browse(-1)}>
           <ChevronLeft />
         </button>
