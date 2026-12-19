@@ -6,6 +6,7 @@ import { type Mark } from "./journal";
 import { note, rustle, windSound } from "./audio";
 
 export type Controls = {
+  aurora: boolean;
   pause: boolean;
   evening: boolean;
   reduced: boolean;
@@ -25,6 +26,7 @@ export interface Tower {
   hint: (text: string) => void;
   ready: () => void;
   end: () => void;
+  gate: () => void;
   failure: () => void;
 }
 
@@ -52,12 +54,22 @@ export function fly(
   gl.shadowMap.autoUpdate = false;
   gl.shadowMap.needsUpdate = true;
   let pixelRatio = Math.min(devicePixelRatio, 2);
+  const compact =
+    software || navigator.hardwareConcurrency <= 4 || matchMedia("(any-pointer: coarse)").matches;
   const sky = atmosphere(scene);
-  const city = buildDelhi(scene, software);
+  const city = buildDelhi(scene, compact);
+  let discovery = false,
+    arrival = -1,
+    arrivalTime = 0;
+  let settle = controls.reduced ? 1 : 0;
   const player = new Pilot((id) => {
     note(880);
     if (id === homeId) tower.end();
-    else tower.land(id);
+    else if (controls.reduced) tower.land(id);
+    else {
+      arrival = id;
+      arrivalTime = 0;
+    }
   });
   const wind = windSound();
   const rig = new T.Group(),
@@ -98,7 +110,9 @@ export function fly(
   function resize() {
     w = canvas.clientWidth || 1;
     h = canvas.clientHeight || 1;
-    gl.setPixelRatio(Math.min(pixelRatio, Math.sqrt((software ? 545000 : 3300000) / (w * h))));
+    gl.setPixelRatio(
+      Math.min(pixelRatio, Math.sqrt((software ? 545000 : compact ? 1270000 : 3300000) / (w * h))),
+    );
     gl.setSize(w, h, false);
     camera.aspect = w / h;
     camera.fov = w / h < 1 ? 67 : 53;
@@ -124,6 +138,7 @@ export function fly(
     cameraPitch = 0,
     cameraRoll = 0,
     lens = 0,
+    showcase = 0,
     last = performance.now(),
     frame = 0,
     acc = 0,
@@ -220,6 +235,12 @@ export function fly(
       ".radar-stack, .instruments, .sky-toolbar, .exit, .return, .stick, .flight-note, .journal, .audio",
     );
     const occupied = Array.from(panels, (el) => el.getBoundingClientRect()).filter((r) => r.width);
+    // Leave a clear sightline over the nose, including during steep climbs.
+    marker.copy(rig.position).project(camera);
+    const centreX = ((1 + marker.x) * w) / 2,
+      centreY = ((1 - marker.y) * h) / 2;
+    const span = Math.min(w * 0.26, h * 0.21) / zoom;
+    occupied.push(new DOMRect(centreX - span, centreY - span * 0.64, span * 2, span * 1.36));
     const boxes = candidates.map((el) => el.getBoundingClientRect());
     let slots = w < 660 ? 2 : 4;
     candidates.forEach((label, i) => {
@@ -250,7 +271,15 @@ export function fly(
   function render(now: number) {
     frame = requestAnimationFrame(render);
     const elapsed = (now - last) * 0.001;
-    if (started && player.phase === "parked" && !controls.returning && elapsed < 1 / 24) return;
+    if (
+      started &&
+      settle >= 1 &&
+      arrival < 0 &&
+      player.phase === "parked" &&
+      !controls.returning &&
+      elapsed < 1 / 24
+    )
+      return;
     const dt = clamp(elapsed, 0, 0.25);
     last = now;
     if (document.hidden || (controls.pause && !controls.returning)) {
@@ -287,15 +316,18 @@ export function fly(
       tower.ready();
       gl.shadowMap.needsUpdate = true;
     }
-    if (!software && ++qualityFrames >= 40) {
+    if (!software && player.phase !== "parked" && ++qualityFrames >= 40) {
       if (slow > 19 && pixelRatio > 0.84) {
         pixelRatio = Math.max(0.84, pixelRatio * 0.84);
+        resize();
+      } else if (slow < 3 && pixelRatio < Math.min(devicePixelRatio, 2)) {
+        pixelRatio = Math.min(devicePixelRatio, 2, pixelRatio * 1.08);
         resize();
       }
       qualityFrames = 0;
       slow = 0;
     }
-    if (elapsed > 0.055) slow++;
+    if (player.phase !== "parked" && elapsed > 0.052) slow++;
     const key = (...codes: string[]) => (codes.some((c) => keys.has(c)) ? 1 : 0);
     const manualTurn = clamp(key("arrowright", "d") - key("arrowleft", "a") + controls.turn, -1, 1);
     const manualClimb = clamp(key("arrowup", "w") - key("arrowdown", "s") + controls.climb, -1, 1);
@@ -320,9 +352,30 @@ export function fly(
     const moving = controls.reduced ? 0 : dt;
     clock += moving;
     for (let left = dt; left > 0; left -= 1 / 60) {
+      const before = player.z;
       player.step(Math.min(left, 1 / 60), input, (x, z) => city.floor(x, z, player.alt));
+      if (
+        !discovery &&
+        (before - 80) * (player.z - 80) <= 0 &&
+        Math.abs(player.x) < 6.7 &&
+        player.alt < 16 &&
+        player.phase === "cruise"
+      ) {
+        discovery = true;
+        tower.gate();
+        tower.hint("Secret stamp found · India Gate");
+        note(1046);
+      }
     }
     const ground = player.phase === "parked";
+    settle = controls.reduced ? 1 : Math.min(1, settle + dt * 0.83);
+    if (arrival >= 0) {
+      if (!ground) arrival = -1;
+      else if ((arrivalTime += dt) > 1.48) {
+        tower.land(arrival);
+        arrival = -1;
+      }
+    }
     const flow = clamp((player.speed - 5) / 35, 0, 1);
     const bank = player.bank;
     const lift = player.verticalSpeed;
@@ -335,12 +388,17 @@ export function fly(
     cameraRoll += (bank - cameraRoll) * respond(4.2);
     const stretch = controls.reduced ? 0 : clamp((player.speed - 25) / 20, -0.23, 1);
     lens += (stretch - lens) * respond(3.5);
-    const fov = (w / h < 1 ? 67 : 53) + lens * 6;
+    const exhibit = ground && player.parked !== homeId && !controls.reduced;
+    showcase += (Number(exhibit) - showcase) * respond(5);
+    const fov = (w / h < 1 ? 67 : 53) + lens * 6 + showcase * 15;
     if (Math.abs(fov - camera.fov) > 0.015) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-    const glance = controls.gaze || (key("e") - key("q")) * 1.33;
+    const pad = fields[player.parked];
+    const scan = exhibit ? Math.atan2(pad.x - 20 - player.x, player.z - pad.z - 6) - player.heading : 0;
+    const glance =
+      controls.gaze || (key("e") - key("q")) * 1.33 || Math.atan2(Math.sin(scan), Math.cos(scan));
     gaze += (glance - gaze) * (controls.reduced ? 1 : 1 - Math.exp(-dt * 6));
     zoom += (zoomTarget - zoom) * (1 - Math.exp(-dt * 7));
     // Keep the camera on the near side of the arch when the pilot looks around.
@@ -348,7 +406,14 @@ export function fly(
       player.alt < 20 && Math.abs(player.x) < 10
         ? smoothStep(clamp((Math.abs(player.z - 80) - 14) / 20, 0, 1))
         : 1;
-    const viewYaw = player.heading + (gaze + headingLag) * tunnel;
+    const reveal = 1 - smoothStep(settle);
+    const crosswind =
+      (player.driftX * Math.cos(player.heading) + player.driftZ * Math.sin(player.heading)) /
+      Math.max(14, player.speed);
+    const viewYaw =
+      player.heading +
+      (gaze + headingLag + (controls.reduced ? 0 : crosswind * 0.48)) * tunnel -
+      0.43 * reveal;
     const vx = Math.sin(viewYaw),
       vz = -Math.cos(viewYaw);
     const rise = clamp((player.alt - 1) / 13, 0, 1);
@@ -381,9 +446,9 @@ export function fly(
     silhouette.scale.set(scale * Math.abs(Math.cos(bank + sweep)), scale, 1);
     silhouette.material.opacity = 0.64 * (1 - clamp(player.alt / 25, 0, 1));
 
-    let back = distance + rise * 1.45 + lens * 1.24;
+    let back = distance + rise * 1.45 + lens * 1.24 + 12 * reveal;
     back = Math.min(back, 11 + tunnel * 14);
-    let viewHeight = targetY + (4.02 + rise * 2.12 - cameraPitch * 3.4) * zoom;
+    let viewHeight = targetY + (4.02 + rise * 2.12 - cameraPitch * 3.4) * zoom + 12 * reveal;
     if (tunnel < 1) viewHeight = Math.min(viewHeight, 21 + 20 * tunnel);
     // Probe the whole sightline, so a tower cannot slip between camera and plane.
     for (let d = 1; d < back; d += 1) {
@@ -399,14 +464,14 @@ export function fly(
     const forward = 8 * zoom;
     look.set(
       player.x + vx * forward,
-      targetY + (0.71 - rise * 2.0 + cameraPitch * 1.8) * zoom,
+      targetY + (0.71 - rise * 2.0 + cameraPitch * 1.8) * zoom + showcase * 2.92,
       player.z + vz * forward,
     );
     camera.lookAt(look);
     if (!controls.reduced) camera.rotateZ(cameraRoll * 0.21);
     night += (Number(controls.evening) - night) * (controls.reduced ? 1 : Math.min(1, dt * 2));
-    sky(camera.position, night, clock);
-    city.animate(clock, night);
+    sky(camera.position, night, clock, controls.aurora);
+    city.animate(clock, night, controls.reduced ? 0 : player.weatherTime);
     gl.render(scene, camera);
     acc += dt;
     if (acc > 0.085 || (ground && acc > 0.06)) {

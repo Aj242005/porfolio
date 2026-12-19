@@ -25,7 +25,24 @@ export type Input = { turn: number; climb: number; boost: boolean; slow: boolean
 export type Phase = "parked" | "takeoff" | "cruise" | "approach" | "landing";
 export type FlightState = ReturnType<Pilot["read"]>;
 
+// Local air velocity in metres per second. The central avenue is sheltered
+// by the tree line, and the ground layer decays before the flare.
+export function breeze(x: number, z: number, height: number, t: number) {
+  const exposed = smoothStep(clamp((height - 4) / 22, 0, 1));
+  const channel = clamp(Math.abs(x) / 32 + (height - 17) / 26, 0.12, 1);
+  const front = t * 0.74 + z * 0.019 - x * 0.013;
+  return {
+    x: exposed * channel * (1.58 + 1.12 * Math.sin(front) + 0.52 * Math.sin(front * 2.41)),
+    z: exposed * (-1.25 + 0.88 * Math.cos(0.34 * t + x * 0.024)),
+    up: exposed * channel * (0.43 * Math.sin(front * 1.76) + 0.27 * Math.cos(t * 1.47 + z * 0.025)),
+  };
+}
+
 export class Pilot {
+  weatherTime = 0;
+  driftX = 0;
+  driftZ = 0;
+  private gust = 0;
   x = home.x;
   z = home.z + 23;
   alt = 1.01;
@@ -174,6 +191,7 @@ export class Pilot {
     }
   }
   step(dt: number, input: Input, floor: (x: number, z: number) => number) {
+    this.weatherTime += dt;
     if (this.phase === "parked") return;
     this.time += dt;
     if (this.phase === "landing") return this.rollout(dt, input);
@@ -223,7 +241,14 @@ export class Pilot {
       // bleeds forward speed, while lowering the nose lets it accelerate.
       const authority = clamp(this.speed / 24, 0.5, 1.12);
       cruise += input.slow ? 0 : -clamp(this.lift, -13, 14) * 0.4 - 4.6 * this.bank * this.bank;
+      const wind = breeze(this.x, this.z, this.alt, this.weatherTime);
+      // Lateral inertia filters gusts. The pilot can still trim the approach
+      // by slowing down or dropping into the calm layer near the surface.
+      this.driftX += (wind.x - this.driftX) * damp(2.3);
+      this.driftZ += (wind.z - this.driftZ) * damp(2.3);
+      this.gust += (wind.up - this.gust) * damp(3.7);
       vertical *= input.slow ? 1 : authority;
+      vertical += this.gust - Math.abs(this.bank) * 0.68 * clamp((this.alt - 5) / 10, 0, 1);
       if (input.climb < 0 && this.alt < 6)
         vertical *= 0.38 + 0.62 * smoothStep(clamp((this.alt - surface) / 5, 0, 1));
       const desiredBank = -input.turn * (input.slow ? 0.31 : 0.66);
@@ -234,6 +259,7 @@ export class Pilot {
       yaw = -Math.tan(this.bank) * clamp(38 / Math.max(14, this.speed), 0.8, 2.06);
       this.yaw += (yaw - this.yaw) * damp(13);
     } else {
+      this.driftX = this.driftZ = this.gust = 0;
       this.turnVelocity = 0;
       this.yaw += (yaw - this.yaw) * damp(this.phase === "approach" ? 10 : 6.8);
       this.bank += (-this.yaw * 0.39 - this.bank) * damp(5);
@@ -242,8 +268,9 @@ export class Pilot {
     this.heading += this.yaw * dt;
     const vx = Math.sin(this.heading),
       vz = -Math.cos(this.heading);
-    this.x += vx * this.speed * dt;
-    this.z += vz * this.speed * dt;
+    const exposure = manual ? smoothStep(clamp((this.alt - 4) / 5, 0, 1)) : 0;
+    this.x += (vx * this.speed + this.driftX * exposure) * dt;
+    this.z += (vz * this.speed + this.driftZ * exposure) * dt;
 
     const strip = this.runway();
     const canLand = this.phase !== "takeoff" && strip && (this.target < 0 || strip.id === this.target);
@@ -253,7 +280,8 @@ export class Pilot {
       for (let d = 0; d <= lookAhead; d += 2)
         clearance = Math.max(clearance, floor(this.x + vx * d, this.z + vz * d) - d * 0.46);
     }
-    this.lift += (vertical - this.lift) * damp(vertical === 0 ? 8 : 5.4);
+    const levelOff = manual && !input.climb;
+    this.lift += (vertical - this.lift) * damp(levelOff ? 6.6 : vertical === 0 ? 8 : 5.4);
     if (clearance > this.alt) this.lift = Math.max(this.lift, Math.min(38, (clearance - this.alt) * 5));
     const lower = strip ? surface : Math.max(surface + 0.65, floor(this.x, this.z));
     this.alt = clamp(this.alt + this.lift * dt, lower, 106);
@@ -263,6 +291,7 @@ export class Pilot {
       this.cancel();
       this.time = 0;
       this.speed *= 0.53;
+      this.driftX = this.driftZ = this.gust = 0;
       this.returning = false;
       return;
     }

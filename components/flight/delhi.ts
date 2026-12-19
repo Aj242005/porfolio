@@ -1,6 +1,8 @@
 import * as T from "three";
 import { kit, monument } from "./models";
-import { fields, halfStrip, halfWidth, homeId, separation } from "./navigation";
+import { destinations } from "./destinations";
+import { streetLife } from "./streetLife";
+import { breeze, fields, halfStrip, halfWidth, homeId, separation } from "./navigation";
 
 // A shared asphalt texture keeps grain, expansion seams and tyre rubs in
 // world space. Mipmaps and anisotropy preserve detail on shallow approaches.
@@ -428,37 +430,18 @@ export function buildDelhi(scene: T.Scene, compact = false) {
   // Use one shadow pass for the static architectural model.
   finish(scene);
   blocks.finish();
-  const cars: T.Group[] = [];
-  for (let n = 0; n < 24; n++) {
-    const car = new T.Group();
-    const base = new T.Mesh(
-      new T.BoxGeometry(1.8, 1.18, 3.42),
-      new T.MeshLambertMaterial({ color: pick([vermilion, teal, navy, cream, 0x308454]) }),
-    );
-    const cab = new T.Mesh(
-      new T.BoxGeometry(1.68, 0.82, 2.43),
-      new T.MeshLambertMaterial({ color: n % 3 === 0 ? gold : white }),
-    );
-    base.position.y = 0.81;
-    cab.position.y = 1.76;
-    car.add(base, cab);
-    scene.add(car);
-    cars.push(car);
-  }
-  function animate(time: number, night: number) {
-    blocks.material.emissiveIntensity = night * night * 0.78;
+  const exhibits = destinations(scene, restrict);
+  const streetsInMotion = streetLife(scene, roads, compact);
+  function animate(time: number, night: number, weather: number) {
+    blocks.material.emissiveIntensity = night * night * 1.22;
     flags.forEach((f, i) => {
-      f.rotation.y = 0.4 * Math.cos(time * 1.7 + i) + 0.9;
-      f.rotation.z = -0.23 + 0.1 * Math.sin(time * 4 + i);
+      const wind = breeze(f.position.x, f.position.z, 19, weather);
+      f.rotation.y = Math.atan2(-wind.z, wind.x);
+      f.rotation.z =
+        -0.42 + Math.min(0.29, Math.hypot(wind.x, wind.z) * 0.14) + 0.057 * Math.sin(time * 5 + i);
     });
-    cars.forEach((g, i) => {
-      const lane = i % 2 ? 1 : -1;
-      g.position.set(
-        roads[i % roads.length] + lane * 2.5,
-        0,
-        (((time * (7 + (i % 5)) + i * 138) % 650) - 325) * lane,
-      );
-    });
+    exhibits(time);
+    streetsInMotion(time, night);
   }
   return {
     animate,
@@ -481,11 +464,11 @@ export function atmosphere(scene: T.Scene) {
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { night: { value: 0 } },
+      uniforms: { night: { value: 0 }, time: { value: 0 }, aurora: { value: 0 } },
       vertexShader: `varying vec3 dir;void main(){
       dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
     }`,
-      fragmentShader: `varying vec3 dir;uniform float night;
+      fragmentShader: `varying vec3 dir;uniform float night,time,aurora;
     void main(){
       vec3 v=normalize(dir);
       float h=smoothstep(-.12,.65,v.y);
@@ -493,7 +476,21 @@ export function atmosphere(scene: T.Scene) {
       vec3 sun=normalize(vec3(.55,.2,-1.));
       float d=max(dot(v,sun),0.);
       sky+=vec3(.86,.44,.13)*pow(d,14.)+vec3(1.,.8,.53)*pow(d,330.);
-      sky=mix(sky,mix(vec3(.6,.24,.22),vec3(.019,.037,.149),sqrt(h)),night);
+      sky=mix(sky,mix(vec3(.29,.156,.22),vec3(.005,.013,.079),sqrt(h)),night);
+      // Fixed celestial coordinates keep stars stationary as the plane banks.
+      vec2 grid=v.xz/(max(v.y,0.)+.18)*56.;
+      float seed=fract(sin(dot(floor(grid),vec2(87.1,91.23)))*4351.2);
+      float stars=step(.967,seed)*(1.-smoothstep(.012,.16,length(fract(grid)-.5)));
+      sky+=night*smoothstep(.02,.39,v.y)*stars*(.67+.26*sin(time*2.+seed*300.));
+      float moon=dot(v,normalize(vec3(-.32,.35,-1.)));
+      sky+=night*vec3(.99,.91,.68)*(smoothstep(.9991,.99932,moon)+.19*pow(max(0.,moon),148.));
+      if(aurora>.001) {
+        float a=atan(v.x,v.z);
+        float band=.135+.052*sin(4.*a+time*.33)+.038*cos(9.*a-time*.4);
+        float dy=v.y-band;
+        float glow=exp(-abs(dy)*mix(26.,6.,smoothstep(-.05,.04,dy)));
+        sky+=aurora*glow*(.62+.21*cos(61.*a+time)+.12*sin(109.*a-time))*mix(vec3(.03,.83,.51),vec3(.32,.16,.91),smoothstep(0.,.23,dy));
+      }
       sky+=vec3(1.,.88,.72)*smoothstep(.9988,.9991,d);
       gl_FragColor=vec4(sky,1.);
       #include <colorspace_fragment>
@@ -512,7 +509,7 @@ export function atmosphere(scene: T.Scene) {
   const fill = new T.HemisphereLight(0xc4dfff, 0xf8c6a7, 1.36);
   scene.add(light, fill);
   const dayFog = new T.Color(0xffdeb8),
-    duskFog = new T.Color(0xba898c);
+    duskFog = new T.Color(0x946f86);
   const fog = new T.FogExp2(dayFog, 0.00254);
   scene.fog = fog;
   const clouds = new T.InstancedMesh(
@@ -538,13 +535,19 @@ export function atmosphere(scene: T.Scene) {
     }
   }
   scene.add(clouds);
-  return (pos: T.Vector3, night: number, t: number) => {
+  const sunset = new T.Color(0xff9872);
+  const noon = new T.Color(0xffe1b8);
+  return (pos: T.Vector3, night: number, t: number, secret: boolean) => {
     sky.position.copy(pos);
     sky.material.uniforms.night.value = night;
-    fill.intensity = 1.36 - night * 0.59;
-    light.intensity = 2.72 - night * 1.55;
+    sky.material.uniforms.time.value = t;
+    sky.material.uniforms.aurora.value = secret ? night : 0;
+    fill.intensity = 1.36 - night * 0.61;
+    light.color.copy(noon).lerp(sunset, night * 0.7);
+    light.intensity = (2.65 + 0.115 * Math.cos(t * 0.21 + pos.x * 0.012)) * (1 - night * 0.62);
     fog.color.copy(dayFog).lerp(duskFog, night);
-    clouds.rotation.y = t * 0.002;
+    clouds.rotation.y = t * 0.004;
+    clouds.position.x = 8 * Math.sin(t * 0.17);
     clouds.material.emissiveIntensity = 0.84 - night * 0.68;
   };
 }

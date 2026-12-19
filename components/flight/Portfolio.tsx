@@ -24,10 +24,11 @@ import { rustle, turnSound } from "./audio";
 import Sky from "./Sky";
 import { Playground } from "./Playground";
 import { experiments, type Experiment } from "./experiments";
+import Dispatch from "./Dispatch";
 import Project from "./Project";
 
 type Mode = "desk" | "sky" | "postcard";
-type Panel = Experiment | "book" | "draw" | "about" | "contact" | number;
+type Panel = "dispatch" | Experiment | "book" | "draw" | "about" | "contact" | number;
 const email = "akshitjain6661@gmail.com";
 
 export default function Portfolio() {
@@ -40,6 +41,33 @@ export default function Portfolio() {
   const [land, setLand] = useState(false);
   const [ready, setReady] = useState(false);
 
+  const [secrets, setSecrets] = useState({ progress: 0, unlocked: false, gate: false });
+  const [loaded, setLoaded] = useState(false);
+  const [departing, setDeparting] = useState(false);
+  useEffect(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem("paper-flight-discoveries") || "{}");
+      setSecrets({
+        progress: [0, 1, 2, 3].includes(s.progress) ? s.progress : 0,
+        unlocked: s.unlocked === true,
+        gate: s.gate === true,
+      });
+    } catch {
+      /* Private mode still supports play for this visit. */
+    }
+    setLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      localStorage.setItem("paper-flight-discoveries", JSON.stringify(secrets));
+    } catch {}
+  }, [loaded, secrets]);
+  useEffect(() => {
+    if (!departing) return;
+    const timer = setTimeout(() => setDeparting(false), 740);
+    return () => clearTimeout(timer);
+  }, [departing]);
   const modal = useRef<HTMLDialogElement>(null);
   const replay = useRef<HTMLCanvasElement>(null);
   const onDesk = mode === "desk";
@@ -75,10 +103,10 @@ export default function Portfolio() {
   useEffect(() => {
     if (replay.current) {
       const c = replay.current;
-      if (mode === "postcard") postcard(c, trip, mark);
+      if (mode === "postcard") postcard(c, trip, mark, false, secrets);
       else drawMark(c.getContext("2d")!, mark, 0, 0, c.width, c.height);
     }
-  }, [mode, trip, mark]);
+  }, [mode, trip, mark, secrets]);
 
   function open(p: Panel | null) {
     rustle();
@@ -92,6 +120,7 @@ export default function Portfolio() {
     setLand(false);
     if (flying) return;
     rustle();
+    setDeparting(!reduced && onDesk);
     setMode("sky");
     setReady(false);
   }
@@ -105,6 +134,7 @@ export default function Portfolio() {
     open(null);
     setReady(false);
     setLand(false);
+    setDeparting(false);
     setMode("desk");
   }
   function finish() {
@@ -148,15 +178,15 @@ export default function Portfolio() {
               {trip.length > 0 && (
                 <div className="trip-names">{trip.map((id) => STATIONS[id].title).join(" · ")}</div>
               )}
-              <button onClick={() => postcard(document.createElement("canvas"), trip, mark, true)}>
+              <button onClick={() => postcard(document.createElement("canvas"), trip, mark, true, secrets)}>
                 Save postcard <Download />
               </button>
             </div>
           </div>
         )}
       </div>
-      {onDesk && (
-        <section className="cover">
+      {(onDesk || departing) && (
+        <section className={departing ? "cover departing" : "cover"} inert={departing}>
           <div className="clouds" aria-hidden="true">
             <i />
             <i />
@@ -205,6 +235,8 @@ export default function Portfolio() {
       )}
       {flying && (
         <Sky
+          aurora={secrets.unlocked}
+          onGate={() => setSecrets((s) => ({ ...s, gate: true }))}
           mark={mark}
           reduced={reduced}
           paused={panel !== null}
@@ -287,7 +319,16 @@ export default function Portfolio() {
             <button className="close-page" aria-label="Close" onClick={() => open(null)}>
               <X />
             </button>
-            {panel === "training" || panel === "network" || panel === "clusters" ? (
+            {panel === "dispatch" ? (
+              <Dispatch
+                {...secrets}
+                flying={flying}
+                advance={(progress) =>
+                  setSecrets((s) => ({ ...s, progress, unlocked: s.unlocked || progress === 3 }))
+                }
+                flight={() => (flying ? open(null) : launch())}
+              />
+            ) : panel === "training" || panel === "network" || panel === "clusters" ? (
               <Playground initial={panel} />
             ) : panel === "draw" ? (
               <Drawing
@@ -323,7 +364,7 @@ function Miniature({
 }: {
   reduced: boolean;
   mark: Mark;
-  open: (project: number | Experiment) => void;
+  open: (project: number | Experiment | "dispatch") => void;
   launch: () => void;
 }) {
   const [index, setIndex] = useState(0);
@@ -382,6 +423,13 @@ function Miniature({
         />
       )}
       <div className="model-controls" role="group" aria-label="Machine learning playground">
+        <button
+          className="model-pick pick-star"
+          aria-label="Investigate the strange signal"
+          onClick={() => open("dispatch")}
+        >
+          <span>Strange signal</span>
+        </button>
         {(Object.keys(experiments) as Experiment[]).map((id) => (
           <button
             className={`model-pick pick-${id}`}
@@ -457,6 +505,9 @@ function Notebook({
             Contact
           </button>
         </nav>
+        <button className="file-tab" onClick={() => open("dispatch")}>
+          Case 07
+        </button>
         <a
           className="moon-link"
           href="/mission"

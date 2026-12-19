@@ -52,6 +52,16 @@ For a loop, build speed and leave clear space above, behind and in front of the 
 
 Fly home or land at the home field to make a postcard. Each visited project earns a stamp on the postcard. Doodles and postcard downloads stay in the browser.
 
+## The city and its secrets
+
+Each project has an exhibit across the runway from its terminal. Look for the tracking dish and satellite at LLM Dock, the database at Qurate, headphones at The Therapist, a record deck at Kadabra, the terminal at Browser OS, a turbine at ElectraX and a loaf at Bread. The camera turns to the exhibit on landing. Take off again from the spot where the paper plane stopped.
+
+A changing breeze moves the plane sideways and vertically in manual flight. The avenue is sheltered and the air settles below four metres. Windsocks use the same local weather. Birds, traffic, walkers and airfield lights use instanced meshes. The compact city uses fewer actors, simpler distant buildings and a lower pixel budget.
+
+The glint near the rocket and the Case 07 tab inside the notebook open Operation Firefly. Each of the three puzzles has a hint, unlimited retries and no time limit. Finishing unlocks the aurora in evening mode and a postcard stamp. Replay keeps the reward. Flying through India Gate earns another stamp. The last stamp appears when you open every project in a single visit. The current puzzle, aurora and arch discovery are stored under `paper-flight-discoveries` in the browser when storage is available.
+
+![Firefly reward over the satellite and tracking dish at LLM Dock](firefly.jpg)
+
 ## Rendering and access
 
 - Fraunces sets the headings. Manrope sets descriptions, Caveat marks personal notes and IBM Plex Mono sets the instruments.
@@ -61,6 +71,6 @@ Fly home or land at the home field to make a postcard. Each visited project earn
 
 ## Development
 
-Use `npm ci` and `npm run dev` locally. Run `npm test` to check guided routes, manual landing, rollout, low passes, compass behaviour and boundaries. Use `npm run build` for a production build.
+Use `npm ci` and `npm run dev` locally. Run `npm test` to check both city detail levels, all guided routes, wind, the arch, manual landing, rollout, low passes, compass behaviour, boundaries, phone steering and ML experiments. Use `npm run build` for a production build.
 
 The catalogue is in `components/stations.ts`. Inside `components/flight`, see `models.ts` for landmarks, `workstation.ts` for the cover, `display.ts` for the screen artwork, `delhi.ts` for the full city, `airspace.ts` for camera and rendering, and `navigation.ts` for the flight model. The original [concept sketches](README.md) predate the project computer and manual runway controls.

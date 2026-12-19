@@ -30,6 +30,8 @@ import Tilt from "./Tilt";
 import { note } from "./audio";
 
 interface Props {
+  aurora: boolean;
+  onGate: () => void;
   mark: Mark;
   reduced: boolean;
   paused: boolean;
@@ -47,7 +49,7 @@ export default function Sky(props: Props) {
   const [state, setState] = useState<FlightState>(() => new Pilot(() => {}).read());
   const [mode, setMode] = useState<"loading" | "folding" | "live" | "flat">("loading");
   const [stopped, setStopped] = useState(false),
-    [night, setNight] = useState(false);
+    [night, setNight] = useState(props.aurora);
   const [tiltSettings, setTiltSettings] = useState(false);
   const [map, setMap] = useState(false);
   const [hint, setHint] = useState("");
@@ -58,6 +60,7 @@ export default function Sky(props: Props) {
   const current = useRef(props);
   current.current = props;
   const controls = useRef<Controls>({
+    aurora: props.aurora,
     pause: false,
     evening: false,
     reduced: false,
@@ -73,6 +76,10 @@ export default function Sky(props: Props) {
   });
   const drag = useRef({ x: 0, y: 0, look: false });
   const pilot = controls.current;
+  pilot.aurora = props.aurora;
+  useEffect(() => {
+    if (props.aurora) setNight(true);
+  }, [props.aurora]);
   pilot.evening = night;
   pilot.reduced = props.reduced;
   pilot.pause = props.paused || stopped || map || tiltSettings;
@@ -109,6 +116,7 @@ export default function Sky(props: Props) {
               ? prev
               : s,
           ),
+        gate: () => current.current.onGate(),
         land: (id) => current.current.onOpen(id),
         hint(text) {
           setHint(text);
@@ -282,7 +290,12 @@ export default function Sky(props: Props) {
             >
               {stopped ? <Play /> : <Pause />}
             </button>
-            <button aria-label="Evening light" aria-pressed={night} onClick={() => setNight(!night)}>
+            <button
+              title={props.aurora ? "Aurora sky" : "Evening light"}
+              aria-label="Evening light"
+              aria-pressed={night}
+              onClick={() => setNight(!night)}
+            >
               {night ? <Sun /> : <Moon />}
             </button>
             {!props.reduced && !parked && !guided && (

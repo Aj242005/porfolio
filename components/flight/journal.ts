@@ -33,7 +33,13 @@ export function drawMark(
 }
 
 // The postcard and its download share the same artwork. No trip data is sent anywhere.
-export function postcard(canvas: HTMLCanvasElement, trip: number[], mark: Mark, download = false) {
+export function postcard(
+  canvas: HTMLCanvasElement,
+  trip: number[],
+  mark: Mark,
+  download = false,
+  discoveries = { unlocked: false, gate: false },
+) {
   const c = canvas.getContext("2d")!;
   canvas.width = download ? 1640 : 800;
   canvas.height = 820;
@@ -109,6 +115,22 @@ export function postcard(canvas: HTMLCanvasElement, trip: number[], mark: Mark, 
     c.restore();
   });
   drawMark(c, mark, 310, 8, 230, 145);
+  const badges = [
+    discoveries.unlocked ? "FIREFLY • 07" : "",
+    discoveries.gate ? "INDIA GATE" : "",
+    trip.length === STATIONS.length ? "ALL STOPS" : "",
+  ].filter(Boolean);
+  c.font = "bold 19px Georgia";
+  c.textAlign = "center";
+  badges.forEach((text, i) => {
+    c.save();
+    c.translate(89 + i * 167, 776 - i * 4);
+    c.rotate(-0.055);
+    c.strokeStyle = c.fillStyle = ["#a83728", "#207569", "#263972"][i];
+    c.strokeRect(-77, -20, 154, 40);
+    c.fillText(text, 0, 7);
+    c.restore();
+  });
   if (download) {
     const a = document.createElement("a");
     a.href = canvas.toDataURL();
