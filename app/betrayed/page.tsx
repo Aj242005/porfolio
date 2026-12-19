@@ -24,7 +24,7 @@ export default function BetrayedPage() {
     } catch {
       /* private mode */
     }
-    router.push("/");
+    router.push("/mission");
   }, [router]);
 
   useEffect(() => {

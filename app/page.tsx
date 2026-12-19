@@ -1,5 +1,6 @@
-import Experience from "@/components/Experience";
+import Portfolio from "@/components/flight/Portfolio";
+import "./flight.css";
 
 export default function Home() {
-  return <Experience />;
+  return <Portfolio />;
 }

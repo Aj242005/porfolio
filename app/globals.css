@@ -9,7 +9,7 @@
   --cyan: #7defff;
   --line: rgba(57, 255, 106, 0.35);
   --line-strong: rgba(57, 255, 106, 0.65);
-  --font-mono: var(--font-jetbrains), "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
 * {
@@ -1281,3 +1281,47 @@ a:hover {
   }
 }
 
+
+
+/* The standalone pages remain readable without JavaScript or WebGL. */
+body:has(.page-static) {
+  background:#fff4e1;
+  color-scheme: light;
+}
+.page-static {
+  --ink:#162947;
+  --ink-dim:#243c57;
+  --ink-faint:#4e5360;
+  --line:#c4af91;
+  --line-strong:#9b4c3a;
+  --amber:#a42d1b;
+  --bg-panel:#fff8eb;
+  font:500 16px/1.65 "Manrope Variable",sans-serif;
+  color:var(--ink);
+  overflow-wrap:anywhere;
+}
+.page-static::before {display:none}
+.page-static a:hover {text-shadow:none;color:var(--amber)}
+.page-static :focus-visible {outline:3px solid #365e91}
+.page-static .resume-name {font:590 clamp(36px,6vw,66px)/1.08 "Fraunces Variable",Georgia,serif;letter-spacing:-.04em}
+.page-static .resume-section > h2 {letter-spacing:.12em;font-weight:800}
+.page-static .skills-grid p,.page-static .resume-item li {color:var(--ink);font-size:15px}
+.page-static .ri-when {white-space:normal;letter-spacing:.06em}
+.page-static .btn-primary {border:0;background:#be321d;color:#fff8eb;letter-spacing:.02em;border-radius:55px;font:700 15px "Manrope Variable",sans-serif}
+.page-static .btn-primary:hover {background:#9c2514;box-shadow:none;color:white}
+.contact-list li {border-radius:14px}
+.page-static .static-topline {letter-spacing:.07em;font:600 14px "Manrope Variable",sans-serif}
+.page-static .curious-link {font:600 24px Caveat,cursive}
+.page-static .resume-item-head h3 {font-size:18px;letter-spacing:0}
+.exit-mission {position:fixed;left:50%;transform:translateX(-50%);z-index:97;top:14px;padding:8px 11px;font-size:11px;background:#031006cf}
+@media(max-width:700px){
+  .hud-corner {right:8px;gap:3px}
+  .hud-status {left:6px;letter-spacing:0}
+  .hud-chip {letter-spacing:0;padding:6px}
+  .exit-mission {top:51px}
+}
+@media print {
+  .page-static {padding:0}
+  .static-topline,.actions-row,.curious-link {display:none}
+  .resume-item {break-inside:avoid}
+}

@@ -7,27 +7,18 @@ export const metadata: Metadata = {
     "Software Engineer / AI-ML Engineer. Agentic LLM workflows, fine-tuned language models, full-stack systems. B.Tech CS (AI/ML), CGPA 9.4.",
 };
 
-const CONTACTS = [
-  { label: "EMAIL", value: "akshitjain6661@gmail.com", href: "mailto:akshitjain6661@gmail.com" },
-  { label: "PHONE", value: "+91-9958410531", href: "tel:+919958410531" },
-  { label: "GITHUB", value: "github.com/Aj242005", href: "https://github.com/Aj242005" },
-  { label: "LINKEDIN", value: "linkedin.com/in/akshitjain24", href: "https://linkedin.com/in/akshitjain24" },
-  { label: "HUGGINGFACE", value: "hf.co/Akshit-jain", href: "https://huggingface.co/Akshit-jain" },
-  { label: "LEETCODE", value: "akshitjain6661", href: "https://leetcode.com/akshitjain6661" },
-];
-
 export default function ResumePage() {
   return (
     <main className="page-static">
       <div className="static-topline">
-        <span>LUNAR RELAY // PLAIN-TEXT CHANNEL</span>
+        <span>Résumé</span>
         <span>
-          <Link href="/">← mission</Link> · <Link href="/contact">contact</Link>
+          <Link href="/">← desk</Link> · <Link href="/contact">contact</Link>
         </span>
       </div>
 
       <header>
-        <h1 className="resume-name">AKSHIT JAIN</h1>
+        <h1 className="resume-name">Akshit Jain</h1>
         <p className="resume-role">SOFTWARE ENGINEER / AI–ML ENGINEER</p>
         <div className="resume-contact">
           <a href="mailto:akshitjain6661@gmail.com">akshitjain6661@gmail.com</a>
@@ -43,18 +34,16 @@ export default function ResumePage() {
 
         <div className="actions-row">
           <a className="btn-primary" href="/resume/Akshit_jain.pdf" download>
-            DOWNLOAD RESUME ↓
+            Download résumé ↓
           </a>
         </div>
       </header>
 
       <section className="resume-section">
         <h2>SUMMARY</h2>
-        <p style={{ fontSize: 14, lineHeight: 1.7, color: "#cfeeda" }}>
-          Dynamic, results-driven Software Engineer and AI enthusiast with a relentless passion for
-          pushing the boundaries of what is possible. Diverse full-stack toolkit with cutting-edge
-          expertise in agentic LLM workflows — turning complex, real-world problems into elegant,
-          scalable solutions.
+        <p style={{ fontSize: 14, lineHeight: 1.7, color: "inherit" }}>
+          I build AI systems for problems like satellite docking, language-based database search
+          and route planning. My work spans language models, graph neural networks and full-stack engineering.
         </p>
       </section>
 
@@ -162,6 +151,16 @@ export default function ResumePage() {
 
       <section className="resume-section">
         <h2>PROJECTS</h2>
+        <div className="resume-item">
+          <div className="resume-item-head">
+            <h3><a href="https://github.com/Aj242005/llm-dock">LLM Dock</a> · Solo project</h3>
+            <span className="ri-when">FASTAPI · LANGCHAIN · PPO · 3D SIMULATION</span>
+          </div>
+          <ul>
+            <li>Built a satellite docking simulator with a 3D flight dashboard, streaming telemetry, and language model guidance assisted by a reinforcement learning policy.</li>
+            <li>Implemented local braking and capture checks for alignment, speed, and a default 2 cm docking threshold. <a href="https://www.loom.com/share/fc396b5ea4f344659464c48dba367314">Watch the demo</a></li>
+          </ul>
+        </div>
 
         <div className="resume-item">
           <div className="resume-item-head">
@@ -235,7 +234,7 @@ export default function ResumePage() {
 
         <div className="resume-item">
           <div className="resume-item-head">
-            <h3>ElectraX: #EV4Life</h3>
+            <h3 id="electrax">ElectraX: #EV4Life</h3>
             <span className="ri-when">DATA ANALYTICS · PYTHON</span>
           </div>
           <ul>
@@ -282,8 +281,8 @@ export default function ResumePage() {
         </div>
       </section>
 
-      <Link href="/" className="curious-link">
-        curious? see the actual mission →
+      <Link href="/mission" className="curious-link">
+        Explore the lunar mission →
       </Link>
     </main>
   );

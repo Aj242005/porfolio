@@ -243,7 +243,7 @@ export default function MoonExperience({ onReady }: { onReady?: () => void }) {
 
       {/* HUD chrome */}
       <div className="hud-status">
-        DOCKED {visitedCount}/6{visitedCount === STATIONS.length ? " — ALL STATIONS ✓" : ""} ·{" "}
+        DOCKED {visitedCount}/{STATIONS.length}{visitedCount === STATIONS.length ? " — ALL STATIONS ✓" : ""} ·{" "}
         <MissionClock />
       </div>
 

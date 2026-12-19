@@ -1,0 +1,50 @@
+# Air Mail
+
+This document covers Akshit Jain’s portfolio at `/`. The previous [terminal design](../../DESIGN.md) remains part of the lunar mission at `/mission`.
+
+## The cover
+
+![Air Mail opening scene](cover.jpg)
+
+The floating island is an interactive miniature. Drag horizontally to turn it and vertically to tilt the view, or focus the model and use the arrow keys. The Eiffel Tower, the Leaning Tower of Pisa, India Gate, Qutub Minar and the Lotus Temple share their geometry with the flight world. The island is a scenic preview. Positions and scales change in flight to leave room for runways and low passes.
+
+Doodle opens an optional drawing pad. Only visitors can put a mark on the plane. The notebook opens all seven projects, the biography, résumé and contact information without requiring a flight. The small moon inside it opens the earlier rover experience.
+
+## Flying the circuit
+
+![The runway at Home field](runway.jpg)
+
+[See the flight controls on mobile](mobile.jpg).
+
+Select **Fold & fly** and then **Take off**. Fly straight through India Gate for the LLM Dock runway. At the approach prompt, hold S or the down arrow to descend. For fine adjustments, hold Space. Touching the pavement opens the project after a short ground roll.
+
+| Action | Keyboard | Touch or pointer |
+| --- | --- | --- |
+| Take off | W or up arrow | Take off |
+| Turn | A and D or arrows | Drag sideways or use direction buttons |
+| Climb and descend | W and S or arrows | Drag vertically or use direction buttons |
+| Boost and brake | Shift and Space | Hold the lightning or brake button |
+| Look around | Hold Q or E | Right-drag, or drag while parked |
+| Zoom | | Scroll wheel |
+| Loop and roll | L and R | Flight toolbar |
+| Choose a destination | M and tab through the map | Airports or a floating label |
+| Pause | P or Escape | Pause button |
+
+**Fly myself** is the default map mode. Selecting an airport sets a compass bearing. It never starts the engine or commands touchdown. The pilot can fly across the runway at low altitude and continue. The entire 19 m × 84 m strip accepts contact. Contact keeps the aircraft’s lateral position and heading. Ground steering and braking determine where the plane stops, bounded by the edge of the strip. The next departure starts at that spot.
+
+**Guided landing** is optional. Guidance steers toward an approach point and uses the same surface contact model. Steering, changing altitude, braking or boosting cancels guidance in flight. Outside the airfields, terrain clearance and a gentle boundary turn keep the world approachable. The flight model is designed for play.
+
+Fly home or land at the home field to make a postcard. Each visited project earns a stamp on the postcard. Doodles and postcard downloads stay in the browser.
+
+## Rendering and access
+
+- Fraunces sets the headings. Manrope sets descriptions, Caveat marks personal notes and IBM Plex Mono sets the instruments.
+- The sky, aircraft and scenery use Three.js with WebGL 2. The cover has a static render for loading and for browsers without WebGL. The return postcard sits on a sunlit desk at dusk.
+- Sound starts muted. Reduced motion stops automatic cover motion and skips folding and aerobatics. The notebook remains available without WebGL. The résumé and contact pages have server-rendered links for visitors without JavaScript.
+- LLM Dock is a solo project. Its playable example is a simplified alignment and braking game. The actual simulator and video are linked separately.
+
+## Development
+
+Use `npm ci` and `npm run dev` locally. Run `npm test` to check guided routes, manual landing, rollout, low passes, compass behaviour and boundaries. Use `npm run build` for a production build.
+
+The catalogue is in `components/stations.ts`. Inside `components/flight`, see `models.ts` for landmarks, `island.ts` for the cover, `delhi.ts` for the full city, `airspace.ts` for camera and rendering, and `navigation.ts` for the flight model. The original [concept sketches](README.md) predate the international cover and manual runway controls.

@@ -49,7 +49,8 @@ export default function Experience() {
 
   // guardrail: audio toggle + ambient hum once the sky is up
   useEffect(() => {
-    sound.setMuted(!audioOn);
+    if (audioOn) sound.setMuted(false);
+    return () => { if (audioOn) { sound.setMuted(true); sound.stopHum(); } };
   }, [audioOn]);
 
   useEffect(() => {
@@ -82,6 +83,7 @@ export default function Experience() {
 
   return (
     <>
+      <a className="exit-mission" href="/">← Back to the desk</a>
       {/* Scene 2-4 backdrop */}
       {showStarfield && (
         <div className={`warp-layer ${warping ? "warp" : ""}`}>

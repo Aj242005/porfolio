@@ -8,3 +8,6 @@ out
 # misc
 *.log
 .DS_Store
+.impeccable/
+.taste-skill/
+/assets/plates/

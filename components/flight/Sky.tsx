@@ -1,0 +1,455 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowUp,
+  CirclePause,
+  ArrowLeft,
+  ArrowRight,
+  ArrowDown,
+  Check,
+  CircleArrowUp,
+  House,
+  Map as MapIcon,
+  Moon,
+  Navigation,
+  Pause,
+  Play,
+  PlaneLanding,
+  PlaneTakeoff,
+  RotateCw,
+  Send,
+  Sun,
+  X,
+  Zap,
+} from "lucide-react";
+import type { Controls, fly } from "./airspace";
+import { fields, homeId, Pilot, type FlightState } from "./navigation";
+import type { Mark } from "./journal";
+import { note } from "./audio";
+
+interface Props {
+  mark: Mark;
+  reduced: boolean;
+  paused: boolean;
+  landing: boolean;
+  visited: number[];
+  onOpen: (id: number) => void;
+  onReady: () => void;
+  onEnd: () => void;
+  onReturn: () => void;
+  onExit: () => void;
+}
+const pct = (p: number) => 50 + p / 6.8 + "%";
+
+export default function Sky(props: Props) {
+  const [state, setState] = useState<FlightState>(() => new Pilot(() => {}).read());
+  const [mode, setMode] = useState<"loading" | "folding" | "live" | "flat">("loading");
+  const [stopped, setStopped] = useState(false),
+    [night, setNight] = useState(false);
+  const [map, setMap] = useState(false);
+  const [assist, setAssist] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null),
+    hud = useRef<HTMLDivElement>(null);
+  const api = useRef<ReturnType<typeof fly> | null>(null);
+  const current = useRef(props);
+  current.current = props;
+  const controls = useRef<Controls>({
+    pause: false,
+    evening: false,
+    reduced: false,
+    returning: false,
+    turn: 0,
+    climb: 0,
+    boost: false,
+    brake: false,
+    gaze: 0,
+    roll: false,
+    loop: false,
+  });
+  const drag = useRef({ x: 0, y: 0, look: false });
+  const pilot = controls.current;
+  pilot.evening = night;
+  pilot.reduced = props.reduced;
+  pilot.pause = props.paused || stopped || map;
+  pilot.returning = props.landing;
+  const parked = state.phase === "parked",
+    guided = state.target >= 0;
+  const isLive = mode === "live" && !props.landing;
+  const flat = mode === "flat";
+  const mapDialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (map) mapDialog.current?.showModal();
+    else mapDialog.current?.close();
+  }, [map]);
+
+  useEffect(() => {
+    let disposed = false;
+    function fail() {
+      if (disposed) return;
+      api.current?.dispose();
+      api.current = null;
+      setMode("flat");
+      current.current.onReady();
+    }
+    async function create() {
+      if (!canvas.current?.getContext("webgl2", { alpha: true, antialias: true })) return fail();
+      const world = await import("./airspace");
+      if (disposed) return;
+      api.current = world.fly(canvas.current!, props.mark, hud.current!, controls.current, {
+        publish: (s) =>
+          setState((prev) =>
+            Object.keys(s).every((k) => prev[k as keyof FlightState] === s[k as keyof FlightState])
+              ? prev
+              : s,
+          ),
+        land: (id) => current.current.onOpen(id),
+        ready: () => setMode("live"),
+        end: () => current.current.onEnd(),
+        failure: fail,
+      });
+      current.current.onReady();
+      setMode("folding");
+    }
+    void create().catch(fail);
+    function key(e: KeyboardEvent) {
+      if (current.current.paused || mapDialog.current?.open || !api.current || e.repeat) return;
+      if (e.key === "Escape" || e.key.toLowerCase() === "p") setStopped((x) => !x);
+      if (e.key.toLowerCase() === "m") setMap(true);
+    }
+    window.addEventListener("keydown", key);
+    return () => {
+      disposed = true;
+      api.current?.dispose();
+      api.current = null;
+      window.removeEventListener("keydown", key);
+    };
+  }, []);
+  useEffect(() => {
+    if (flat && props.landing) current.current.onEnd();
+  }, [flat, props.landing]);
+
+  function visit(id: number) {
+    setMap(false);
+    setStopped(false);
+    note();
+    requestAnimationFrame(() => canvas.current?.focus({ preventScroll: true }));
+    if (state.phase === "landing") return;
+    if (flat || (parked && id === state.parked)) {
+      if (id === homeId) props.onEnd();
+      else props.onOpen(id);
+    } else {
+      const p = api.current?.player;
+      if (!p) return;
+      if (assist) p.guide(id);
+      else p.navigate(id);
+    }
+  }
+  function start() {
+    setStopped(false);
+    api.current?.player.takeoff();
+    note();
+    canvas.current?.focus({ preventScroll: true });
+  }
+  function steer(axis: "turn" | "climb", value: number) {
+    return {
+      onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        pilot[axis] = value;
+      },
+      onLostPointerCapture: () => (pilot[axis] = 0),
+      onKeyDown: (e: React.KeyboardEvent) => {
+        if (e.key === "Enter" || e.key === " ") pilot[axis] = value;
+      },
+      onKeyUp: () => (pilot[axis] = 0),
+      onBlur: () => (pilot[axis] = 0),
+    };
+  }
+  const destination = fields[state.target];
+  const waypoint = fields[state.waypoint];
+  const closest = fields[state.close];
+  return (
+    <div ref={hud} className={"sky " + mode}>
+      <div className="wood" />
+      <canvas
+        ref={canvas}
+        tabIndex={isLive ? 0 : -1}
+        aria-label="Fly the world circuit. Steer with A and D, climb with W, descend with S. M opens the airport map."
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={(e) => {
+          if (!e.isPrimary || !isLive || stopped) return;
+          drag.current = { x: e.clientX, y: e.clientY, look: parked || e.button === 2 };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          if (drag.current.look) {
+            pilot.gaze = Math.max(-Math.PI, Math.min(Math.PI, (drag.current.x - e.clientX) * 0.012));
+            return;
+          }
+          const bound = (n: number) => Math.max(-1, Math.min(1, n / 64));
+          pilot.turn = bound(e.clientX - drag.current.x);
+          pilot.climb = bound(drag.current.y - e.clientY);
+        }}
+        onLostPointerCapture={() => {
+          pilot.turn = pilot.climb = pilot.gaze = 0;
+        }}
+      />
+      {fields.map((f) => (
+        <button
+          data-airport
+          hidden
+          key={f.id}
+          className="landing-tag"
+          onClick={() => visit(f.id)}
+          aria-label={(assist ? "Guide me to " : "Set course for ") + f.title}
+        >
+          {f.title} <small />
+        </button>
+      ))}
+      <button className="cream exit" onClick={props.onExit}>
+        <House />
+        Home
+      </button>
+      {(mode === "loading" || mode === "folding") && (
+        <div role="status" className="loading cream">
+          {mode === "loading" ? "Preparing the runway…" : "Folding your plane…"}
+        </div>
+      )}
+      {flat && (
+        <section className="fallback">
+          <h2>Flight notebook</h2>
+          <p>3D flight needs WebGL 2. Explore the projects here.</p>
+          {fields.slice(0, homeId).map((f) => (
+            <button key={f.id} onClick={() => visit(f.id)}>
+              {f.title}
+              <ArrowRight />
+            </button>
+          ))}
+          <button className="red" onClick={props.onEnd}>
+            Make a postcard
+          </button>
+        </section>
+      )}
+      {isLive && (
+        <>
+          <button className="radar" onClick={() => setMap(true)} aria-label="Open airport map">
+            <span className="radar-face">
+              {fields.map((f) => (
+                <i
+                  key={f.id}
+                  className={
+                    (props.visited.includes(f.id) ? "seen " : "") +
+                    (state.target === f.id || state.waypoint === f.id ? "planned" : "")
+                  }
+                  style={{ left: pct(f.x), top: pct(f.z) }}
+                >
+                  {f.id === homeId ? "H" : f.id + 1}
+                </i>
+              ))}
+              <Navigation data-aircraft />
+            </span>
+            <span>
+              <MapIcon /> Airports
+            </span>
+          </button>
+          {!parked && (
+            <div className="instruments">
+              <span>{state.alt} m</span> <span>{state.speed} m/s</span>
+            </div>
+          )}
+          <div className="sky-toolbar cream">
+            <button
+              aria-label={stopped ? "Resume flight" : "Pause flight"}
+              title="Pause (P)"
+              onClick={() => setStopped(!stopped)}
+            >
+              {stopped ? <Play /> : <Pause />}
+            </button>
+            <button aria-label="Evening light" aria-pressed={night} onClick={() => setNight(!night)}>
+              {night ? <Sun /> : <Moon />}
+            </button>
+            {!props.reduced && !parked && !guided && (
+              <>
+                <button aria-label="Barrel roll" title="Roll (R)" onClick={() => (pilot.roll = true)}>
+                  <RotateCw />
+                </button>
+                <button aria-label="Loop" title="Loop (L)" onClick={() => (pilot.loop = true)}>
+                  <CircleArrowUp />
+                </button>
+              </>
+            )}
+          </div>
+          {!parked && !stopped && (
+            <div className="stick">
+              <button aria-label="Turn left" {...steer("turn", -1)}>
+                <ArrowLeft />
+              </button>
+              <button aria-label="Climb" {...steer("climb", 1)}>
+                <ArrowUp />
+              </button>
+              <button aria-label="Descend" {...steer("climb", -1)}>
+                <ArrowDown />
+              </button>
+              <button aria-label="Turn right" {...steer("turn", 1)}>
+                <ArrowRight />
+              </button>
+              <button
+                aria-label="Air brake"
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  pilot.brake = true;
+                }}
+                onLostPointerCapture={() => {
+                  pilot.brake = false;
+                }}
+              >
+                <CirclePause />
+              </button>
+              <button
+                aria-label="Boost"
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  pilot.boost = true;
+                }}
+                onLostPointerCapture={() => (pilot.boost = false)}
+              >
+                <Zap />
+              </button>
+            </div>
+          )}
+          <div className="flight-note">
+            {stopped ? (
+              <>
+                <span>Flight paused</span>
+                <button className="red" onClick={() => setStopped(false)}>
+                  <Play />
+                  Resume
+                </button>
+              </>
+            ) : parked ? (
+              <>
+                <span>
+                  {waypoint
+                    ? "Heading to " + waypoint.title
+                    : state.parked === homeId
+                      ? "Air Mail · Home field"
+                      : fields[state.parked].title + " · Landed"}
+                </span>
+                <button className="red" onClick={start}>
+                  <PlaneTakeoff />
+                  Take off
+                </button>
+                <button className="cream" onClick={() => setMap(true)}>
+                  <MapIcon />
+                  Flight map
+                </button>
+              </>
+            ) : state.phase === "landing" ? (
+              <span>Touchdown · {fields[state.parked].title}</span>
+            ) : guided ? (
+              <>
+                <span>
+                  Guided flight · {destination.title} · {state.distance} m
+                </span>
+                <button
+                  className="cream"
+                  onClick={() => {
+                    api.current?.player.cancel();
+                    canvas.current?.focus();
+                  }}
+                >
+                  Fly manually
+                </button>
+              </>
+            ) : waypoint && waypoint !== closest ? (
+              <span className="bearing">
+                <ArrowUp style={{ transform: "rotate(" + state.bearing + "deg)" }} />
+                {waypoint.title} · {state.distance} m
+                <button aria-label="Clear destination" onClick={() => api.current?.player.cancel()}>
+                  <X />
+                </button>
+              </span>
+            ) : closest && state.phase === "cruise" ? (
+              <span>
+                {closest.title} · {state.over === closest.id ? "Over runway" : "Line up"}
+                <br />
+                <span className="keyboard-hint">Hold S to descend · Space to brake</span>
+                <span className="touch-hint">Hold ↓ to descend · ⏸ to brake</span>
+              </span>
+            ) : (
+              <span className="guidance">
+                {state.turning ? (
+                  "Turning back toward the airfields"
+                ) : state.phase === "takeoff" ? (
+                  "Taking off…"
+                ) : (
+                  <>
+                    <span className="keyboard-hint">WASD to fly · Q / E to look · Shift to boost</span>
+                    <span className="touch-hint">Drag or use arrows · Hold ⚡ to boost</span>
+                  </>
+                )}
+              </span>
+            )}
+          </div>
+          <button className="cream return" onClick={props.onReturn}>
+            <Send />
+            Fly home
+          </button>
+        </>
+      )}
+      <dialog
+        ref={mapDialog}
+        className="route-book"
+        onCancel={(e) => {
+          e.preventDefault();
+          setMap(false);
+        }}
+        onClick={(e) => {
+          if (e.target === mapDialog.current) setMap(false);
+        }}
+      >
+        <article>
+          <button className="close-page" aria-label="Close map" onClick={() => setMap(false)}>
+            <X />
+          </button>
+          <h2>
+            World airfields<span>.</span>
+          </h2>
+          <div className="autopilot" role="group" aria-label="Navigation mode">
+            <button aria-pressed={!assist} onClick={() => setAssist(false)}>
+              Fly myself
+            </button>
+            <button aria-pressed={assist} onClick={() => setAssist(true)}>
+              Guided landing
+            </button>
+          </div>
+          <p>
+            {assist
+              ? "Choose an airfield for autopilot. Steer, climb or brake to take over."
+              : "Choose a runway to point the compass toward it. You fly and land."}
+          </p>
+          <div className="runways">
+            {fields.map((f) => (
+              <button key={f.id} onClick={() => visit(f.id)}>
+                <b>{f.id === homeId ? "H" : "0" + (f.id + 1)}</b>
+                {f.title}
+                {props.visited.includes(f.id) ? <Check /> : <PlaneLanding />}
+              </button>
+            ))}
+          </div>
+          <p className="flying-tips">
+            Land manually by descending until the plane touches any part of the runway. Drag vertically for
+            altitude and sideways to turn.{" "}
+            <span className="touch-hint">Hold ↓ to descend, ⏸ to brake or ⚡ to boost.</span>
+            <span className="keyboard-hint">
+              Use WASD or arrows to fly. Hold Space to brake or Shift to boost. Look around with Q and E or
+              drag with the right mouse button. Scroll to zoom.
+            </span>
+          </p>
+        </article>
+      </dialog>
+    </div>
+  );
+}

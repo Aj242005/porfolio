@@ -19,15 +19,15 @@ export default function ContactPage() {
   return (
     <main className="page-static">
       <div className="static-topline">
-        <span>LUNAR RELAY // OPEN CHANNEL</span>
+        <span>AKSHIT JAIN</span>
         <span>
-          <Link href="/">← mission</Link> · <Link href="/resume">resume</Link>
+          <Link href="/">← desk</Link> · <Link href="/resume">resume</Link>
         </span>
       </div>
 
       <header>
-        <h1 className="resume-name">CONTACT AKSHIT</h1>
-        <p className="resume-role">SIGNAL RESPONSE TIME: EARTH HOURS</p>
+        <h1 className="resume-name">Contact Akshit</h1>
+        <p className="resume-role">NEW DELHI, INDIA</p>
       </header>
 
       <ul className="contact-list">
