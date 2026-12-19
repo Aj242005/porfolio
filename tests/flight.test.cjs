@@ -165,3 +165,41 @@ test("loops exchange altitude and speed, complete a spatial arc and respect clea
   assert.ok(!p.looping && Math.abs(p.alt - 22) < 0.001 && Math.abs(p.z - 90) < 0.001);
   assert.ok(Math.abs(p.speed - 25) < 0.001);
 });
+
+const { attitude, tiltAxes, blendTilt } = require("../.next/flight-tests/flight/attitude");
+
+test("tilt follows screen axes in portrait and both landscape orientations", () => {
+  for (const [angle, rightBeta, rightGamma, upBeta, upGamma] of [
+    [0, 0, 22, 22, 0],
+    [90, 22, 0, 0, -22],
+    [180, 0, -22, -22, 0],
+    [-90, -22, 0, 0, 22],
+  ]) {
+    const centre = attitude(0, 0, angle);
+    for (const sign of [-1, 1]) {
+      const bank = tiltAxes(centre, attitude(sign * rightBeta, sign * rightGamma, angle));
+      const pitch = tiltAxes(centre, attitude(sign * upBeta, sign * upGamma, angle));
+      assert.equal(bank.turn, sign);
+      assert.equal(Math.abs(bank.climb), 0);
+      assert.equal(pitch.climb, sign);
+      assert.equal(Math.abs(pitch.turn), 0);
+    }
+  }
+});
+
+test("tilt ignores small hand movements and wraps pitch at 180 degrees", () => {
+  const centre = attitude(36, 0, 0);
+  const slight = tiltAxes(centre, attitude(38, -2, 0));
+  assert.equal(Math.abs(slight.turn) + Math.abs(slight.climb), 0);
+  assert.equal(tiltAxes(centre, attitude(58, 0, 0)).climb, 1);
+  assert.equal(Math.abs(tiltAxes(attitude(179, 0, 0), attitude(-179, 0, 0)).climb), 0);
+});
+
+test("tilt eases into turns and returns to a complete stop", () => {
+  const output = { turn: 0, climb: 0 };
+  blendTilt(output, { turn: 1, climb: -1 }, 1 / 60);
+  assert.ok(output.turn > 0 && output.turn < 1);
+  assert.equal(output.turn, -output.climb);
+  for (let i = 0; i < 60; i++) blendTilt(output, { turn: 0, climb: 0 }, 1 / 60);
+  assert.deepEqual(output, { turn: 0, climb: 0 });
+});

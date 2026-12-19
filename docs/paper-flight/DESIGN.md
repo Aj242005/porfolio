@@ -1,12 +1,14 @@
-# Air Mail
+# Paper flight
 
 This document covers Akshit Jain’s portfolio at `/`. The previous [terminal design](../../DESIGN.md) remains part of the lunar mission at `/mission`.
 
 ## The cover
 
-![Air Mail opening scene](cover.jpg)
+![Project island](cover.jpg)
 
-The floating island is an interactive miniature. Drag horizontally to turn it and vertically to tilt the view, or focus the model and use the arrow keys. The Eiffel Tower, the Leaning Tower of Pisa, India Gate, Qutub Minar and the Lotus Temple share their geometry with the flight world. The island is a scenic preview. Positions and scales change in flight to leave room for runways and low passes.
+Drag the island sideways to browse seven projects. Select the title below it to open a project without flying. The chevrons and keyboard arrows also cycle through the projects. Drag vertically to tilt the view.
+
+The Eiffel Tower, the Leaning Tower of Pisa, India Gate, Qutub Minar and the Lotus Temple share their geometry with the flight world. The island is a scenic preview. Positions and scales change in flight to leave room for runways and low passes.
 
 Doodle opens an optional drawing pad. Only visitors can put a mark on the plane. The notebook opens all seven projects, the biography, résumé and contact information without requiring a flight. The small moon inside it opens the earlier rover experience.
 
@@ -29,6 +31,14 @@ Select **Fold & fly** and then **Take off**. Fly straight through India Gate for
 | Loop and roll | L and R | Flight toolbar |
 | Choose a destination | M and tab through the map | Airports or a floating label |
 | Pause | P or Escape | Pause button |
+
+### Phone steering
+
+On the runway, tap **Tilt** and then **Enable tilt**. Allow motion access if prompted and hold the phone still in a comfortable position until the dot is ready. Try moving the dot and tap **Done**. Lower the left or right edge to turn, raise the top edge to climb and lower it to descend.
+
+Rotating between portrait and landscape calibrates the controls again. Use **Tilt on** and **Recenter** when changing your grip. Dragging or pressing the arrows takes priority. Touch controls also work if motion access is unavailable or you prefer to leave tilt off.
+
+### Flight dynamics
 
 The paper dart folds from a rectangular sheet. The wings flex with speed and turning load. Steering banks the plane before it changes heading, and a faster pass needs a wider turn. The glider trims level with the controls released. Climbing costs speed, descending restores it and the nose lifts just above the runway to soften the landing.
 

@@ -26,6 +26,7 @@ import {
 import type { Controls, fly } from "./airspace";
 import { fields, homeId, Pilot, type FlightState } from "./navigation";
 import type { Mark } from "./journal";
+import Tilt from "./Tilt";
 import { note } from "./audio";
 
 interface Props {
@@ -47,6 +48,7 @@ export default function Sky(props: Props) {
   const [mode, setMode] = useState<"loading" | "folding" | "live" | "flat">("loading");
   const [stopped, setStopped] = useState(false),
     [night, setNight] = useState(false);
+  const [tiltSettings, setTiltSettings] = useState(false);
   const [map, setMap] = useState(false);
   const [hint, setHint] = useState("");
   const [assist, setAssist] = useState(false);
@@ -60,6 +62,7 @@ export default function Sky(props: Props) {
     evening: false,
     reduced: false,
     returning: false,
+    tilt: { turn: 0, climb: 0 },
     turn: 0,
     climb: 0,
     boost: false,
@@ -72,7 +75,7 @@ export default function Sky(props: Props) {
   const pilot = controls.current;
   pilot.evening = night;
   pilot.reduced = props.reduced;
-  pilot.pause = props.paused || stopped || map;
+  pilot.pause = props.paused || stopped || map || tiltSettings;
   pilot.returning = props.landing;
   const parked = state.phase === "parked",
     guided = state.target >= 0;
@@ -121,7 +124,8 @@ export default function Sky(props: Props) {
     }
     void create().catch(fail);
     function key(e: KeyboardEvent) {
-      if (current.current.paused || mapDialog.current?.open || !api.current || e.repeat) return;
+      if (current.current.paused || hud.current?.querySelector("dialog[open]") || !api.current || e.repeat)
+        return;
       if (e.key === "Escape" || e.key.toLowerCase() === "p") setStopped((x) => !x);
       if (e.key.toLowerCase() === "m") setMap(true);
     }
@@ -242,26 +246,29 @@ export default function Sky(props: Props) {
       )}
       {isLive && (
         <>
-          <button className="radar" onClick={() => setMap(true)} aria-label="Open airport map">
-            <span className="radar-face">
-              {fields.map((f) => (
-                <i
-                  key={f.id}
-                  className={
-                    (props.visited.includes(f.id) ? "seen " : "") +
-                    (state.target === f.id || state.waypoint === f.id ? "planned" : "")
-                  }
-                  style={{ left: pct(f.x), top: pct(f.z) }}
-                >
-                  {f.id === homeId ? "H" : f.id + 1}
-                </i>
-              ))}
-              <Navigation data-aircraft />
-            </span>
-            <span>
-              <MapIcon /> Airports
-            </span>
-          </button>
+          <div className="radar-stack">
+            <button className="radar" onClick={() => setMap(true)} aria-label="Open airport map">
+              <span className="radar-face">
+                {fields.map((f) => (
+                  <i
+                    key={f.id}
+                    className={
+                      (props.visited.includes(f.id) ? "seen " : "") +
+                      (state.target === f.id || state.waypoint === f.id ? "planned" : "")
+                    }
+                    style={{ left: pct(f.x), top: pct(f.z) }}
+                  >
+                    {f.id === homeId ? "H" : f.id + 1}
+                  </i>
+                ))}
+                <Navigation data-aircraft />
+              </span>
+              <span>
+                <MapIcon /> Airports
+              </span>
+            </button>
+            <Tilt axes={pilot.tilt} open={tiltSettings} show={setTiltSettings} />
+          </div>
           {!parked && (
             <div className="instruments">
               <span>{state.alt} m</span> <span>{state.speed} m/s</span>
@@ -342,7 +349,7 @@ export default function Sky(props: Props) {
                   {waypoint
                     ? "Heading to " + waypoint.title
                     : state.parked === homeId
-                      ? "Air Mail · Home field"
+                      ? "Home runway"
                       : fields[state.parked].title + " · Landed"}
                 </span>
                 <button className="red" onClick={start}>
@@ -397,7 +404,7 @@ export default function Sky(props: Props) {
                 ) : (
                   <>
                     <span className="keyboard-hint">WASD to fly · Q / E to look · Shift to boost</span>
-                    <span className="touch-hint">Drag or use arrows · Hold ⚡ to boost</span>
+                    <span className="touch-hint">Tilt, drag or use arrows · Hold ⚡ to boost</span>
                   </>
                 )}
               </span>

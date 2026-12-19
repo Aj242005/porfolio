@@ -11,9 +11,9 @@ import {
   Mail,
   Moon,
   Pencil,
-  Send,
+  ChevronLeft,
+  ChevronRight,
   Undo2,
-  MoveHorizontal,
   Volume2,
   VolumeX,
   X,
@@ -168,16 +168,34 @@ export default function Portfolio() {
               Akshit Jain<span>.</span>
             </h1>
             <p>AI &amp; Machine Learning Engineer</p>
+            <p className="route-intro">
+              Fly a paper plane through my portfolio. Each runway opens a project you can try.
+            </p>
             <div className="actions">
-              <button className="red" onClick={launch}>
-                <Send /> Fold &amp; fly
+              <button className="fold-launch" onClick={launch}>
+                <svg className="sketch-ring" viewBox="0 0 206 70" preserveAspectRatio="none" aria-hidden>
+                  <path
+                    className="wash"
+                    d="M8 34C11 11 67 4 110 6Q195 7 199 31C205 52 156 63 101 64C47 67 4 57 8 34Z"
+                  />
+                  <path d="M157 9C117 -1 19 5 7 30C-8 61 73 68 130 63C166 60 203 49 200 30C196 7 119 1 77 7" />
+                  <path
+                    className="echo"
+                    d="M112 5C54 3 10 17 8 35S51 67 102 66C151 66 203 53 202 32Q201 17 163 10"
+                  />
+                </svg>
+                <svg className="sketch-plane" viewBox="0 0 42 36" aria-hidden>
+                  <path d="M3 14 39 3 30 31 20 23 14 30 13 20 3 14ZM13 20 38 4 18 22 14 30M18 22 20 23" />
+                  <path d="M4 16 12 21M18 24 29 33M30 27 36 8" />
+                </svg>
+                Fold &amp; fly
               </button>
               <button className="pencil" onClick={() => open("draw")}>
                 <Pencil /> {mark.length ? "Edit doodle" : "Doodle"}
               </button>
             </div>
           </div>
-          <Miniature mark={mark} reduced={reduced} />
+          <Miniature mark={mark} reduced={reduced} open={open} />
           <button className="cover-book" onClick={() => open("book")}>
             Explore my projects <ArrowUpRight />
           </button>
@@ -207,7 +225,7 @@ export default function Portfolio() {
                 <path fill="#e36c44" d="M25 49 30 32 43 39Z" />
                 <path fill="#ff5b32" d="M30 32 60 2 53 44Z" />
               </svg>
-              Air Mail
+              About me
             </>
           ) : (
             "AJ"
@@ -293,15 +311,33 @@ export default function Portfolio() {
   );
 }
 
-function Miniature({ reduced, mark }: { reduced: boolean; mark: Mark }) {
+function Miniature({
+  reduced,
+  mark,
+  open,
+}: {
+  reduced: boolean;
+  mark: Mark;
+  open: (project: number) => void;
+}) {
+  const [index, setIndex] = useState(0);
+  const controller = useRef<ReturnType<typeof import("./island").island> | null>(null);
+  const first = useRef(0);
+  function browse(step: number) {
+    if (controller.current) controller.current.turn(step);
+    else setIndex((i) => (i + step + STATIONS.length) % STATIONS.length);
+  }
   const surface = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState<"waiting" | "ready" | "flat">("waiting");
   useEffect(() => {
     const node = surface.current!;
     let disposed = false;
-    let close: (() => void) | undefined;
     const fail = () => {
-      if (!disposed) setStatus("flat");
+      if (!disposed) {
+        controller.current?.dispose();
+        controller.current = null;
+        setStatus("flat");
+      }
     };
     node.addEventListener("webglcontextlost", fail);
     if (!node.getContext("webgl2", { alpha: true, antialias: true })) fail();
@@ -309,28 +345,47 @@ function Miniature({ reduced, mark }: { reduced: boolean; mark: Mark }) {
       void import("./island")
         .then(({ island }) => {
           if (disposed) return;
-          close = island(node, reduced, mark);
+          controller.current = island(node, reduced, mark, STATIONS.length, first.current, setIndex);
           setStatus("ready");
         })
         .catch(fail);
     return () => {
       disposed = true;
-      close?.();
+      controller.current?.dispose();
+      controller.current = null;
       node.removeEventListener("webglcontextlost", fail);
     };
   }, [reduced, mark]);
+  useEffect(() => {
+    first.current = index;
+  }, [index]);
   return (
     <div className={"miniature " + status}>
       <canvas
         ref={surface}
         tabIndex={status === "ready" ? 0 : -1}
-        aria-label="A floating world with the Eiffel Tower, Pisa and Delhi landmarks. Drag or use arrow keys to turn it."
+        aria-label="Project island. Drag sideways or use the left and right arrow keys to browse projects. Drag vertically to tilt the island."
       />
-      {status === "ready" && (
-        <span>
-          <MoveHorizontal /> Drag to rotate
-        </span>
-      )}
+      <div className="island-index" role="group" aria-label="Browse projects">
+        <button aria-label="Previous project" onClick={() => browse(-1)}>
+          <ChevronLeft />
+        </button>
+        <button
+          className="featured-stop"
+          onClick={() => open(index)}
+          aria-label={"Open project " + STATIONS[index].title}
+        >
+          <small>
+            {status === "ready" ? "Drag for projects" : "Projects"} · {index + 1} / {STATIONS.length}
+          </small>
+          <strong aria-live="polite">
+            {STATIONS[index].title} <ArrowUpRight />
+          </strong>
+        </button>
+        <button aria-label="Next project" onClick={() => browse(1)}>
+          <ChevronRight />
+        </button>
+      </div>
     </div>
   );
 }

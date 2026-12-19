@@ -899,10 +899,15 @@
 .sky .landing-tag:hover {
   background: #ffdc9e;
 }
-.sky .radar {
+.radar-stack {
   position: absolute;
   top: calc(3% + 58px);
   left: 2%;
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+}
+.sky .radar {
   border-radius: 18px;
   flex-direction: column;
   gap: 5px;
@@ -1101,9 +1106,11 @@
   }
 }
 @media (max-width: 680px) {
+  .radar-stack {
+    top: 77px;
+  }
   .air .sky .radar {
     padding: 5px;
-    top: 77px;
     font-size: 12px;
     border-radius: 12px;
   }
@@ -1148,7 +1155,7 @@
   }
 }
 @media (max-height: 540px) {
-  .air .sky .radar {
+  .radar-stack {
     top: 65px;
   }
   .radar-face {
@@ -1178,7 +1185,7 @@
   }
 }
 @media (max-width: 360px) {
-  .air .sky .radar {
+  .radar-stack {
     top: 67px;
   }
   .radar-face {
@@ -1256,7 +1263,7 @@
   translate: var(--position, 0 0);
 }
 
-/* Air Mail cover */
+/* Portfolio cover */
 .air.desk,
 .flying .wood {
   background:
@@ -1386,13 +1393,69 @@
   margin-top: 0.45em;
 }
 .invitation .actions {
-  margin-top: 2.25em;
+  margin-top: 1.6em;
   font-size: clamp(16px, 1.43vw, 28px);
   gap: 1.56em;
 }
-.invitation .red {
-  padding: 0.87em 1.45em 0.97em;
-  gap: 0.69em;
+.invitation .route-intro {
+  max-width: min(32vw, 39ch);
+  margin-top: 1.1em;
+  font:
+    510 clamp(15px, 1.26vw, 24px) / 1.58 "Manrope Variable",
+    sans-serif;
+  letter-spacing: -0.016em;
+  text-wrap: pretty;
+  color: #2d4355;
+}
+.air .fold-launch {
+  position: relative;
+  isolation: isolate;
+  rotate: -2deg;
+  padding: 0.36em 1.04em 0.46em;
+  gap: 0.32em;
+  font: 600 1.46em/1.25 var(--pen);
+  white-space: nowrap;
+}
+.fold-launch .sketch-ring {
+  position: absolute;
+  z-index: -1;
+  width: 106%;
+  height: 111%;
+  left: -3%;
+  top: -5%;
+  fill: none;
+  stroke: #273b52;
+  stroke-linecap: round;
+  stroke-width: 1.7;
+}
+.sketch-ring .echo {
+  opacity: 0.53;
+  stroke-width: 1.1;
+}
+.sketch-ring .wash {
+  stroke: none;
+  fill: #fff5dbe0;
+  transition: fill 0.24s;
+}
+.fold-launch .sketch-plane {
+  stroke: #ba3820;
+  stroke-width: 1.85;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill: #fff8e6;
+  width: 1.17em;
+  height: 1.17em;
+  transition: transform 0.34s;
+}
+.sketch-plane path + path {
+  stroke-width: 0.94;
+  fill: none;
+}
+.fold-launch:is(:hover, :focus-visible) .wash {
+  fill: #ffe4ae;
+}
+.fold-launch:is(:hover, :focus-visible) .sketch-plane {
+  transform: translate(2px, -3px) rotate(-7deg);
 }
 .invitation .pencil {
   font: 600 1.22em var(--pen);
@@ -1422,7 +1485,7 @@
 }
 .miniature canvas {
   width: 100%;
-  height: 100%;
+  height: 93%;
   cursor: grab;
   touch-action: none;
   outline-offset: -4px;
@@ -1431,23 +1494,47 @@
 .miniature canvas:active {
   cursor: grabbing;
 }
-.miniature span {
+.island-index {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   position: absolute;
-  bottom: 2%;
+  bottom: 0;
   left: 50%;
   translate: -50% 0;
-  display: flex;
-  gap: 0.6em;
-  align-items: center;
   white-space: nowrap;
-  font: 600 clamp(18px, 1.52vw, 28px) var(--pen);
-  color: #294966;
-  pointer-events: none;
+  color: var(--navy);
 }
-.miniature:not(.ready) {
-  background: url(/flight/island.webp) center/contain no-repeat;
+.island-index button {
+  width: 44px;
+}
+.island-index button:hover {
+  color: var(--red);
+}
+.air .featured-stop {
+  width: clamp(140px, 14vw, 240px);
+  flex-direction: column;
+  gap: 2px;
+}
+.featured-stop small {
+  font: 600 clamp(17px, 1.42vw, 27px) / 1.1 var(--pen);
+  color: #345469;
+}
+.featured-stop strong {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  font: 560 clamp(19px, 1.53vw, 30px) / 1.25 var(--serif);
+  letter-spacing: -0.025em;
+}
+.featured-stop strong svg {
+  width: 0.95em;
+  height: 0.95em;
+  color: #b73b25;
 }
 .miniature:not(.ready) canvas {
+  pointer-events: none;
   opacity: 0;
 }
 .air .stick button {
@@ -1479,17 +1566,27 @@
     margin-top: 1.18em;
     font-size: clamp(15px, 2.04dvh, 24px);
   }
-  .invitation .red {
-    padding: 0.71em 1.21em 0.8em;
+  .invitation .route-intro {
+    font-size: clamp(13px, 1.78dvh, 20px);
+    line-height: 1.38;
+    max-width: min(91vw, 39ch);
+    text-wrap: balance;
+    margin: 0.74em auto 0;
   }
   .miniature {
-    top: 39%;
+    top: 44%;
     left: 0;
     width: 100%;
-    height: 53%;
+    height: 45.5%;
   }
-  .miniature span {
-    bottom: 0;
+  .miniature canvas {
+    height: calc(100% - 48px);
+  }
+  .invitation .actions {
+    margin-top: 1em;
+  }
+  .invitation .fold-launch {
+    font-size: 1.46em;
   }
   .air .cover-book,
   .air.desk .audio {
@@ -1513,12 +1610,70 @@
   .invitation p {
     font-size: 2.1vw;
   }
-  .miniature span {
+  .invitation .route-intro {
+    font-size: clamp(12px, 1.72vw, 15px);
+    margin-top: 0.6em;
+    line-height: 1.35;
+    max-width: 36vw;
+  }
+  .invitation .fold-launch {
+    font-size: 1.45em;
+  }
+  .miniature canvas {
+    height: calc(100% - 40px);
+  }
+  .featured-stop small {
+    font-size: 15px;
+  }
+  .featured-stop strong {
+    font-size: 17px;
+  }
+  .air .featured-stop {
+    width: 128px;
+  }
+  .air.desk .initials {
+    top: 2%;
+  }
+  .air .cover-book {
     bottom: 0;
-    font-size: 16px;
+  }
+  .salutation {
+    font-size: 6dvh;
+  }
+  .invitation .actions {
+    margin-top: 0.65em;
   }
 }
 
+@media (max-aspect-ratio: 1/1) and (max-height: 710px) {
+  .invitation {
+    top: 11%;
+  }
+  .invitation .actions {
+    margin-top: 0.62em;
+  }
+  .invitation .route-intro {
+    margin-top: 0.4em;
+    max-width: 94vw;
+  }
+  .invitation h1 {
+    font-size: 6.6dvh;
+  }
+  .miniature {
+    top: 45.5%;
+    height: 43.5%;
+  }
+  .air .cover-book,
+  .air.desk .audio {
+    bottom: 1%;
+  }
+}
+.miniature:not(.ready)::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 48px;
+  background: url(/flight/island.webp) center/contain no-repeat;
+}
 .autopilot {
   display: flex;
   gap: 4px;
@@ -1568,5 +1723,124 @@
   }
   .air .flight-note .bearing {
     font-size: 12px;
+  }
+}
+
+.air .tilt-switch {
+  display: none;
+}
+@media (any-pointer: coarse), (max-width: 760px) {
+  .air .tilt-switch {
+    display: inline-flex;
+    background: #fff3de;
+    min-width: 84px;
+    border-radius: 28px;
+    padding: 0 12px;
+    box-shadow: 0 3px 10px #1917222b;
+    font-size: 14px;
+    font-weight: 750;
+  }
+}
+.tilt-switch svg {
+  rotate: -17deg;
+}
+.air .tilt-switch[aria-pressed="true"] {
+  background: #146255;
+  color: white;
+}
+.air .tilt-panel {
+  pointer-events: auto;
+  width: min(420px, 92vw);
+  max-height: 92dvh;
+}
+.tilt-panel article {
+  padding: 26px 25px 20px;
+}
+.air .tilt-panel h2 {
+  font-size: clamp(26px, 5vw, 36px);
+  margin-right: 30px;
+}
+.tilt-panel p {
+  margin: 15px 0;
+  font-size: 15px;
+  font-weight: 550;
+}
+.tilt-panel .actions {
+  gap: 18px;
+}
+.air .tilt-off {
+  margin-top: 5px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-size: 14px;
+}
+.tilt-view {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 86px;
+  height: 86px;
+  margin: 18px auto;
+  border-radius: 50%;
+  border: 1px dashed #577082;
+  background:
+    linear-gradient(#26425430, #26425430) center/100% 1px no-repeat,
+    linear-gradient(#26425430, #26425430) center/1px 100% no-repeat,
+    #f7dfbb;
+}
+.tilt-view:before {
+  content: "";
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid #234b6370;
+}
+.tilt-view div {
+  width: 13px;
+  height: 13px;
+  background: var(--red);
+  border-radius: 50%;
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .radar-stack {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .tilt-panel article {
+    padding: 16px 22px;
+  }
+  .tilt-panel p {
+    font-size: 13px;
+    margin: 10px 0;
+  }
+  .tilt-view {
+    float: right;
+    margin: 4px 5px 10px 14px;
+  }
+  .tilt-panel .actions {
+    clear: both;
+  }
+  .tilt-panel .tilt-off {
+    margin: 0;
+  }
+  .air .tilt-switch {
+    min-width: 70px;
+    font-size: 13px;
+    padding: 0 9px;
+  }
+}
+@media (max-height: 540px) and (min-width: 681px) and (max-width: 830px) {
+  .instruments {
+    top: 14px;
+  }
+}
+@media (max-height: 540px) and (max-width: 680px) and (orientation: landscape) {
+  .instruments {
+    top: 19px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
   }
 }

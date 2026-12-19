@@ -10,6 +10,7 @@ export type Controls = {
   evening: boolean;
   reduced: boolean;
   returning: boolean;
+  tilt: { turn: number; climb: number };
   turn: number;
   climb: number;
   boost: boolean;
@@ -216,7 +217,7 @@ export function fly(
 
     // Measure in one batch to account for responsive controls, type and distance text.
     const panels = hud.parentElement!.querySelectorAll(
-      ".radar, .instruments, .sky-toolbar, .exit, .return, .stick, .flight-note, .journal, .audio",
+      ".radar-stack, .instruments, .sky-toolbar, .exit, .return, .stick, .flight-note, .journal, .audio",
     );
     const occupied = Array.from(panels, (el) => el.getBoundingClientRect()).filter((r) => r.width);
     const boxes = candidates.map((el) => el.getBoundingClientRect());
@@ -296,9 +297,14 @@ export function fly(
     }
     if (elapsed > 0.055) slow++;
     const key = (...codes: string[]) => (codes.some((c) => keys.has(c)) ? 1 : 0);
+    const manualTurn = clamp(key("arrowright", "d") - key("arrowleft", "a") + controls.turn, -1, 1);
+    const manualClimb = clamp(key("arrowup", "w") - key("arrowdown", "s") + controls.climb, -1, 1);
+    // Explicit controls win. A phone shifting in the hand must never cancel
+    // an assisted approach or steer the ground roll after touchdown.
+    const useTilt = player.target < 0 && player.phase === "cruise" && !manualTurn && !manualClimb;
     const input = {
-      turn: clamp(key("arrowright", "d") - key("arrowleft", "a") + controls.turn, -1, 1),
-      climb: clamp(key("arrowup", "w") - key("arrowdown", "s") + controls.climb, -1, 1),
+      turn: useTilt ? controls.tilt.turn : manualTurn,
+      climb: useTilt ? controls.tilt.climb : manualClimb,
       boost: controls.boost || keys.has("shift"),
       slow: controls.brake || keys.has(" "),
     };

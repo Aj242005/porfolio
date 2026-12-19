@@ -342,7 +342,7 @@ export function buildDelhi(scene: T.Scene, compact = false) {
     ctx.fillStyle = "#fff9e3";
     ctx.font = "bold 86px Georgia";
     ctx.textAlign = "center";
-    ctx.fillText(id === homeId ? "Air Mail • Home" : "0" + (id + 1) + "   " + f.title, 512, 117, 965);
+    ctx.fillText(id === homeId ? "Home runway" : "0" + (id + 1) + "   " + f.title, 512, 117, 965);
     const sign = new T.CanvasTexture(board);
     sign.colorSpace = T.SRGBColorSpace;
     const signMesh = new T.Mesh(new T.PlaneGeometry(14, 2.4), new T.MeshBasicMaterial({ map: sign }));

@@ -10,7 +10,14 @@ const ivory = 0xfff2d3,
   slate = 0x384665;
 
 // The cover is a miniature, freely rotatable edition of the flight world.
-export function island(canvas: HTMLCanvasElement, reduced: boolean, mark: Mark) {
+export function island(
+  canvas: HTMLCanvasElement,
+  reduced: boolean,
+  mark: Mark,
+  count: number,
+  first: number,
+  onChange: (i: number) => void,
+) {
   const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -244,7 +251,11 @@ export function island(canvas: HTMLCanvasElement, reduced: boolean, mark: Mark) 
   scene.add(trail);
   const trailPoints = Array.from({ length: 96 }, () => new T.Vector3());
   const target = new T.Vector3(0, 8, 0);
-  let azimuth = 0.215,
+  const sector = tau / count,
+    origin = 0.215;
+  let selected = first,
+    targetAngle: number | null = null;
+  let azimuth = origin + first * sector,
     tilt = 0.4,
     spin = 0,
     last = 0,
@@ -266,10 +277,28 @@ export function island(canvas: HTMLCanvasElement, reduced: boolean, mark: Mark) 
     renderer.setSize(width, height, false);
     draw(0);
   };
+  function turn(step: number) {
+    spin = 0;
+    targetAngle = origin + (Math.round(((targetAngle ?? azimuth) - origin) / sector) + step) * sector;
+    if (reduced) azimuth = targetAngle;
+    draw(0);
+  }
   function draw(dt: number) {
-    if (!drag) {
+    if (targetAngle !== null) {
+      azimuth += (targetAngle - azimuth) * (1 - Math.exp(-dt * 8));
+      if (Math.abs(targetAngle - azimuth) < 0.001) {
+        azimuth = targetAngle;
+        targetAngle = null;
+      }
+    } else if (!drag) {
       azimuth += spin * dt;
       spin *= Math.exp(-dt * 4);
+    }
+    const sectorIndex = Math.round(((targetAngle ?? azimuth) - origin) / sector);
+    const next = ((sectorIndex % count) + count) % count;
+    if (next !== selected) {
+      selected = next;
+      onChange(next);
     }
     const a = azimuth + Math.sin(clock * 0.28) * 0.054;
     camera.position
@@ -325,6 +354,7 @@ export function island(canvas: HTMLCanvasElement, reduced: boolean, mark: Mark) 
   const down = (e: PointerEvent) => {
     if (!e.isPrimary) return;
     drag = true;
+    targetAngle = null;
     spin = 0;
     px = e.clientX;
     py = e.clientY;
@@ -346,7 +376,7 @@ export function island(canvas: HTMLCanvasElement, reduced: boolean, mark: Mark) 
   const key = (e: KeyboardEvent) => {
     if (!e.key.startsWith("Arrow")) return;
     e.preventDefault();
-    if (e.key === "ArrowLeft" || e.key === "ArrowRight") azimuth += e.key === "ArrowLeft" ? 0.18 : -0.18;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") return turn(e.key === "ArrowLeft" ? -1 : 1);
     else tilt = T.MathUtils.clamp(tilt + (e.key === "ArrowUp" ? 0.075 : -0.075), 0.19, 0.89);
     draw(0);
   };
@@ -358,22 +388,25 @@ export function island(canvas: HTMLCanvasElement, reduced: boolean, mark: Mark) 
   observer.observe(canvas);
   resize();
   frame = requestAnimationFrame(tick);
-  return () => {
-    observer.disconnect();
-    cancelAnimationFrame(frame);
-    canvas.removeEventListener("pointerdown", down);
-    canvas.removeEventListener("pointermove", move);
-    canvas.removeEventListener("lostpointercapture", up);
-    canvas.removeEventListener("keydown", key);
-    scene.traverse((o) => {
-      if (o instanceof T.InstancedMesh) o.dispose();
-      if (o instanceof T.Mesh || o instanceof T.Line) {
-        o.geometry.dispose();
-        o.material.map?.dispose();
-        o.material.dispose();
-      }
-    });
-    sun.shadow.dispose();
-    renderer.dispose();
+  return {
+    turn,
+    dispose() {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      canvas.removeEventListener("pointerdown", down);
+      canvas.removeEventListener("pointermove", move);
+      canvas.removeEventListener("lostpointercapture", up);
+      canvas.removeEventListener("keydown", key);
+      scene.traverse((o) => {
+        if (o instanceof T.InstancedMesh) o.dispose();
+        if (o instanceof T.Mesh || o instanceof T.Line) {
+          o.geometry.dispose();
+          o.material.map?.dispose();
+          o.material.dispose();
+        }
+      });
+      sun.shadow.dispose();
+      renderer.dispose();
+    },
   };
 }
