@@ -10,6 +10,8 @@ Swipe the computer sideways or tap the left or right half of its keyboard to bro
 
 The rocket opens LLM Dock directly. The paper plane starts flight mode, where you can explore the Eiffel Tower, the Leaning Tower of Pisa, India Gate, Qutub Minar and the Lotus Temple.
 
+Select the floating network, data cube or oscilloscope to try an experiment. The network computes XOR, the cube groups a sample dataset with K-means, and the oscilloscope lets you fit a line with gradient descent. The ML lab link also opens the experiments. They run locally with fixed sample data and work without WebGL.
+
 Doodle opens an optional drawing pad. Only visitors can put a mark on the plane. The notebook opens all seven projects, the biography, résumé and contact information without requiring a flight. The small moon inside it opens the earlier rover experience.
 
 ## Flying the circuit

@@ -22,10 +22,12 @@ import { STATIONS } from "../stations";
 import { drawMark, Mark, postcard, titles } from "./journal";
 import { rustle, turnSound } from "./audio";
 import Sky from "./Sky";
+import { Playground } from "./Playground";
+import { experiments, type Experiment } from "./experiments";
 import Project from "./Project";
 
 type Mode = "desk" | "sky" | "postcard";
-type Panel = "book" | "draw" | "about" | "contact" | number;
+type Panel = Experiment | "book" | "draw" | "about" | "contact" | number;
 const email = "akshitjain6661@gmail.com";
 
 export default function Portfolio() {
@@ -285,7 +287,9 @@ export default function Portfolio() {
             <button className="close-page" aria-label="Close" onClick={() => open(null)}>
               <X />
             </button>
-            {panel === "draw" ? (
+            {panel === "training" || panel === "network" || panel === "clusters" ? (
+              <Playground initial={panel} />
+            ) : panel === "draw" ? (
               <Drawing
                 mark={mark}
                 save={(m) => {
@@ -319,7 +323,7 @@ function Miniature({
 }: {
   reduced: boolean;
   mark: Mark;
-  open: (project: number) => void;
+  open: (project: number | Experiment) => void;
   launch: () => void;
 }) {
   const [index, setIndex] = useState(0);
@@ -377,6 +381,24 @@ function Miniature({
           aria-label={`Explore ${STATIONS[index].title}`}
         />
       )}
+      <div className="model-controls" role="group" aria-label="Machine learning playground">
+        {(Object.keys(experiments) as Experiment[]).map((id) => (
+          <button
+            className={`model-pick pick-${id}`}
+            key={id}
+            onClick={() => open(id)}
+            aria-label={`Try ${experiments[id].name}`}
+          >
+            <span>{experiments[id].name}</span>
+          </button>
+        ))}
+        <button className="lab-link" onClick={() => open("training")}>
+          ML lab
+          <svg viewBox="0 0 48 44" aria-hidden="true">
+            <path d="M4 39Q42 44 36 6M27 16 36 5 44 15" />
+          </svg>
+        </button>
+      </div>
       <div className="project-index" role="group" aria-label="Browse projects">
         <button aria-label="Previous project" onClick={() => browse(-1)}>
           <ChevronLeft />

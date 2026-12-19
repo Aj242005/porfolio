@@ -1,6 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { STATIONS } from "../stations";
+import { train } from "./experiments";
 import { drawDisplay } from "./display";
 import type { Mark } from "./journal";
 import { plane } from "./world";
@@ -359,6 +360,130 @@ function rocket(parent: T.Object3D) {
   return { body, flame };
 }
 
+// Small teaching models around the computer, each with an accessible HTML
+// control at the same position in the orthographic view.
+function models(scene: T.Scene) {
+  const network = group(scene, -0.37, 3.79, 3);
+  const clusters = group(scene, -4.69, -1.35, 3);
+  clusters.scale.setScalar(0.91);
+  const training = group(scene, 4.19, -1.51, 3);
+  const spheres = new T.SphereGeometry(1, 24, 16);
+  function bead(p: T.Object3D, v: T.Vector3, color: number, r: number) {
+    const m = solid(
+      p,
+      spheres,
+      new T.MeshPhongMaterial({ color, shininess: 35, specular: 0x969288 }),
+      v.x,
+      v.y,
+      v.z,
+    );
+    m.scale.setScalar(r);
+    return m;
+  }
+  const cylinder = new T.CylinderGeometry(1, 1, 1, 9);
+  function rod(p: T.Object3D, a: T.Vector3, b: T.Vector3, color: number, r: number) {
+    const mid = a.clone().lerp(b, 0.5);
+    const m = solid(p, cylinder, color, mid.x, mid.y, mid.z);
+    m.scale.set(r, a.distanceTo(b), r);
+    m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+  }
+  const layers = [
+    [new T.Vector3(-1, 0.42, 0.05), new T.Vector3(-1, -0.42, 0.05)],
+    [new T.Vector3(0, 0.6, -0.18), new T.Vector3(0, -0.6, 0.18)],
+    [new T.Vector3(1, 0, 0)],
+  ];
+  const signals: T.Mesh[] = [];
+  layers.forEach((layer, i) =>
+    layer.forEach((v) => {
+      bead(network, v, [orange, mint, gold][i], i === 2 ? 0.245 : 0.208);
+      if (i)
+        for (const from of layers[i - 1]) {
+          rod(network, from, v, 0x355177, 0.031);
+          const pulse = bead(network, v, ivory, 0.061);
+          pulse.userData = { from, to: v, layer: i };
+          signals.push(pulse);
+        }
+    }),
+  );
+  // A wireframe sample space with three clouds of observations.
+  for (const a of [-0.56, 0.56])
+    for (const b of [-0.56, 0.56]) {
+      for (const axis of [0, 1, 2]) {
+        const end = new T.Vector3(a, b, b);
+        if (axis === 0) end.y = a;
+        end.setComponent(axis, 0.56);
+        rod(clusters, end, end.clone().setComponent(axis, -0.56), 0x355177, 0.023);
+      }
+    }
+  [
+    [-0.27, 0.25, 0.19],
+    [0.27, 0.13, -0.19],
+    [0.08, -0.285, 0.24],
+  ].forEach(([x, y, z], i) => {
+    const colour = [0xfe5a2c, 0x159eab, 0xfca411][i];
+    for (let j = 0; j < 6; j++) {
+      bead(
+        clusters,
+        new T.Vector3(x + cos(j * 2.4) * 0.17, y + sin(j * 2.4) * 0.17, z + ((j % 3) - 1) * 0.12),
+        colour,
+        j === 0 ? 0.124 : 0.086,
+      );
+    }
+  });
+  // A miniature oscilloscope plotting the actual training loss.
+  box(training, 0x377888, 0, 0, 0, 2.04, 1.45, 0.65, 0.19);
+  box(training, ivory, 0, 0, 0.24, 2.08, 1.48, 0.33, 0.155);
+  box(training, trim, -0.21, 0, 0.404, 1.49, 1.18, 0.113, 0.055);
+  box(training, dark, -0.21, 0, 0.439, 1.405, 1.086, 0.11, 0.05);
+  const screen = paper(360, 270),
+    ctx = screen.getContext("2d")!;
+  ctx.fillStyle = "#102d3b";
+  ctx.fillRect(0, 0, 360, 270);
+  ctx.fillStyle = "#27505b";
+  for (let i = 0; i <= 360; i += 36) {
+    ctx.fillRect(i, 0, 2, 270);
+    ctx.fillRect(0, i, 360, 2);
+  }
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = "#70ffcf";
+  ctx.lineJoin = "round";
+  const loss = (i: number) => 226 - (190 * train(0.37, i).loss) / train(0.37, 0).loss;
+  ctx.beginPath();
+  for (let i = 0; i < 17; i++) ctx.lineTo(22 + i * 19.6, loss(i));
+  ctx.stroke();
+  ctx.fillStyle = "#fdb944";
+  ctx.beginPath();
+  ctx.arc(336, loss(16), 13, 0, PI * 2);
+  ctx.fill();
+  decal(training, screen, -0.21, 0, 0.501, 1.32, 1.0);
+  for (const y of [0.35, -0.09]) {
+    disc(training, trim, 0.737, y, 0.432, 0.18, 0.076);
+    disc(training, y > 0 ? orange : blue, 0.737, y, 0.519, 0.155, 0.15);
+    box(training, ivory, 0.759, y + 0.055, 0.597, 0.027, 0.112, 0.01, 0.004).rotation.z = -0.39;
+  }
+  for (let i = 0; i < 3; i++)
+    disc(training, i === 0 ? mint : trim, 0.62 + i * 0.12, -0.468, 0.411, 0.044, 0.03);
+  for (const obj of [network, clusters, training])
+    obj.traverse((m) => {
+      m.castShadow = m.receiveShadow = false;
+    });
+  return (time: number) => {
+    network.scale.setScalar(0.92);
+    network.rotation.set(0.04, 0.18 * sin(time), -0.128 + 0.066 * sin(time * 1.3));
+    network.position.y = 3.79 + 0.08 * sin(time * 1.4);
+    signals.forEach((s) => {
+      const { from, to, layer } = s.userData;
+      const t = ((time * 0.64 + 0.23) % 1) * 2 - layer + 1;
+      s.visible = t > 0.1 && t < 0.9;
+      s.position.lerpVectors(from, to, t);
+    });
+    clusters.rotation.set(0.39, 0.3 + 0.29 * sin(time * 0.9), -0.19);
+    clusters.position.y = -1.35 + 0.09 * sin(time * 1.15);
+    training.rotation.set(0.19, -0.38 + 0.12 * sin(time * 1.4), 0.155 + 0.047 * sin(time));
+    training.position.y = -1.51 + 0.097 * sin(time * 1.32);
+  };
+}
+
 export function workstation(
   canvas: HTMLCanvasElement,
   reduced: boolean,
@@ -386,6 +511,7 @@ export function workstation(
   Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 4, far: 28 });
   sun.shadow.bias = -0.0003;
   sun.shadow.normalBias = 0.012;
+  const animateModels = models(scene);
   const paint = computer(rig);
   const board = keyboard(rig);
   rig.userData.action = "open";
@@ -420,10 +546,8 @@ export function workstation(
   scene.add(trail);
   // Tiny enamel stars mark the ascent of the docking rocket.
   const stars = [
-    [1.15, 3.55, 0.28],
-    [0.69, 3.23, 0.1],
-    [4.59, -0.88, 0.19],
-    [-4.8, -1.19, 0.15],
+    [1.94, 3.56, 0.23],
+    [1.55, 3.28, 0.097],
   ].map(([x, y, size]) => {
     const shape = new T.Shape();
     shape.moveTo(0, 1);
@@ -470,6 +594,7 @@ export function workstation(
     impulse = 0;
   paint(first);
   function draw() {
+    animateModels(clock);
     rig.position.set(-0.39, -0.015 + 0.073 * sin(clock * 1.27), 0);
     rig.rotation.set(0.305 + pitch, -0.365 + yaw + impulse + 0.032 * sin(clock * 0.86), -0.035);
     board.position.y = -2.84 + 0.04 * sin(clock * 1.27 - 0.4);
