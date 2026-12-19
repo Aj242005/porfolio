@@ -52,3 +52,47 @@ export function rustle() {
   src.connect(filter).connect(ctx.destination);
   src.start();
 }
+
+// A filtered, looped noise bed follows the relative airflow over the paper.
+// The first user gesture still owns AudioContext creation and the master mute.
+export function windSound() {
+  let source: AudioBufferSourceNode | undefined;
+  let low: BiquadFilterNode, band: BiquadFilterNode, volume: GainNode;
+  let last = 0,
+    quiet = true;
+  function update(speed: number, bank: number, climb: number) {
+    if (!ctx || !enabled || (quiet && speed === 0)) return;
+    quiet = speed === 0;
+    if (!source) {
+      const noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 2), ctx.sampleRate);
+      const samples = noise.getChannelData(0);
+      for (let j = 0; j < samples.length; j++) samples[j] = Math.random() * 2 - 1;
+      source = ctx.createBufferSource();
+      source.buffer = noise;
+      source.loop = true;
+      low = ctx.createBiquadFilter();
+      low.type = "lowpass";
+      band = ctx.createBiquadFilter();
+      band.type = "highpass";
+      band.frequency.value = 130;
+      volume = ctx.createGain();
+      volume.gain.value = 0;
+      source.connect(band).connect(low).connect(volume).connect(ctx.destination);
+      source.start();
+    }
+    const now = ctx.currentTime;
+    if (speed && now - last < 0.045) return;
+    last = now;
+    const load = Math.abs(bank) + Math.min(1, Math.abs(climb) * 0.045);
+    low.frequency.setTargetAtTime(380 + speed * 22 + load * 470, now, 0.1);
+    volume.gain.setTargetAtTime(Math.min(0.22, speed * speed * 0.000081 * (1 + load * 0.26)), now, 0.09);
+  }
+  return {
+    update,
+    dispose() {
+      source?.stop();
+      source?.disconnect();
+      volume?.disconnect();
+    },
+  };
+}

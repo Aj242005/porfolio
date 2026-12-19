@@ -121,3 +121,47 @@ test("a compass selection never starts the engines, changes steering or commands
   assert.equal(pointed.phase, "cruise");
   assert.equal(pointed.read().waypoint, 0);
 });
+
+test("climbs bleed speed, descents gain it, and banking precedes a change of heading", () => {
+  function fly(input) {
+    const p = new Pilot(() => assert.fail("unexpected touchdown"));
+    Object.assign(p, { phase: "cruise", alt: 40, speed: 25 });
+    for (let j = 0; j < 60; j++) p.step(1 / 60, { ...neutral, ...input }, flat);
+    return p;
+  }
+  const up = fly({ climb: 1 }),
+    down = fly({ climb: -1 });
+  assert.ok(up.speed < 25 && up.alt > 40 && down.speed > 25 && down.alt < 40);
+  const turn = fly({ turn: 1 });
+  assert.ok(turn.bank < 0 && turn.heading > 0 && turn.x > 0);
+  const was = turn.heading;
+  turn.step(1 / 60, neutral, flat);
+  assert.ok(turn.heading > was);
+  for (let i = 0; i < 100; i++) turn.step(1 / 60, neutral, flat);
+  assert.ok(Math.abs(turn.bank) < 0.002);
+});
+
+test("loops exchange altitude and speed, complete a spatial arc and respect clearance", () => {
+  const p = new Pilot(() => assert.fail("unexpected touchdown"));
+  assert.equal(p.loop(flat), false);
+  Object.assign(p, { phase: "cruise", alt: 22, speed: 25, x: 32, z: 90 });
+  assert.equal(
+    p.loop(() => 30),
+    false,
+  );
+  assert.equal(p.loop(flat), true);
+  let top = p.alt,
+    slowest = p.speed,
+    nearest = p.z,
+    farthest = p.z;
+  for (let i = 0; i < 300 && p.looping; i++) {
+    p.step(1 / 60, neutral, flat);
+    top = Math.max(p.alt, top);
+    slowest = Math.min(p.speed, slowest);
+    nearest = Math.min(p.z, nearest);
+    farthest = Math.max(p.z, farthest);
+  }
+  assert.ok(top > 35 && slowest < 21 && nearest < 85 && farthest > 95);
+  assert.ok(!p.looping && Math.abs(p.alt - 22) < 0.001 && Math.abs(p.z - 90) < 0.001);
+  assert.ok(Math.abs(p.speed - 25) < 0.001);
+});

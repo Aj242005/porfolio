@@ -40,6 +40,54 @@ export class Pilot {
   private entrySign = 1;
   private time = 0;
   private yaw = 0;
+  private turnVelocity = 0;
+  private loopRadius = 0;
+  private loopBase = 0;
+  loopAngle = 0;
+  get verticalSpeed() {
+    return this.loopRadius ? Math.sin(this.loopAngle) * this.speed : this.lift;
+  }
+  get looping() {
+    return this.loopRadius > 0;
+  }
+
+  // Fly an arc in world space. Check both halves before committing to a loop,
+  // including the part of the manoeuvre that passes behind the launch point.
+  loop(floor: (x: number, z: number) => number) {
+    if (this.phase !== "cruise" || this.looping || this.returning || this.speed < 16 || this.alt < 5)
+      return false;
+    const radius = clamp(this.speed * 0.29, 5, 10);
+    if (this.alt + radius * 2 > 106) return false;
+    for (let k = 0; k < 32; k++) {
+      const a = (k * Math.PI) / 16,
+        d = radius * Math.sin(a);
+      const x = this.x + Math.sin(this.heading) * d,
+        z = this.z - Math.cos(this.heading) * d;
+      if (this.alt + radius * (1 - Math.cos(a)) < floor(x, z) + 3 || Math.hypot(x, z) > 310) return false;
+      if (Math.abs(z - 80) < 11 && Math.abs(x) < 16 && this.alt < 41) return false;
+    }
+    this.loopRadius = radius;
+    this.loopBase = this.alt;
+    this.loopAngle = 0;
+    this.lift = this.yaw = this.turnVelocity = 0;
+    return true;
+  }
+
+  private flyLoop(dt: number) {
+    const a = this.loopAngle;
+    const r = this.loopRadius;
+    this.loopAngle = Math.min(Math.PI * 2, a + (this.speed * dt) / r);
+    const d = r * (Math.sin(this.loopAngle) - Math.sin(a));
+    this.x += Math.sin(this.heading) * d;
+    this.z -= Math.cos(this.heading) * d;
+    const previous = this.alt;
+    this.alt = this.loopBase + r * (1 - Math.cos(this.loopAngle));
+    // Trade airspeed for altitude on the way up, recover it on the dive.
+    this.speed = Math.sqrt(Math.max(10 ** 2, this.speed ** 2 + 19.62 * (previous - this.alt)));
+    this.pitch *= Math.exp(-9 * dt);
+    this.bank *= Math.exp(-8 * dt);
+    if (this.loopAngle >= Math.PI * 2) this.loopAngle = this.loopRadius = 0;
+  }
   private lift = 0;
   private returning = false;
   private final = false;
@@ -80,7 +128,7 @@ export class Pilot {
     this.phase = "takeoff";
     this.time = 0;
     this.lastDeparture = this.parked;
-    this.lift = this.yaw = 0;
+    this.lift = this.yaw = this.turnVelocity = 0;
   }
   navigate(id: number) {
     this.cancel();
@@ -129,6 +177,7 @@ export class Pilot {
     if (this.phase === "parked") return;
     this.time += dt;
     if (this.phase === "landing") return this.rollout(dt, input);
+    if (this.looping) return this.flyLoop(dt);
     if (this.target >= 0 && (input.turn || input.climb || input.slow || input.boost)) this.cancel();
     const before = this.alt;
     let cruise = input.slow ? 8 : input.boost ? 46 : 25;
@@ -168,8 +217,28 @@ export class Pilot {
       cruise = 19;
     }
     const damp = (rate: number) => 1 - Math.exp(-rate * dt);
-    this.speed += (cruise - this.speed) * damp(input.slow ? 4.6 : 2.5);
-    this.yaw += (yaw - this.yaw) * damp(this.phase === "approach" ? 10 : 6.8);
+    const manual = this.phase === "cruise" && !this.returning;
+    if (manual) {
+      // With a steady hand the glider trims level. Pulling up or banking
+      // bleeds forward speed, while lowering the nose lets it accelerate.
+      const authority = clamp(this.speed / 24, 0.5, 1.12);
+      cruise += input.slow ? 0 : -clamp(this.lift, -13, 14) * 0.4 - 4.6 * this.bank * this.bank;
+      vertical *= input.slow ? 1 : authority;
+      if (input.climb < 0 && this.alt < 6)
+        vertical *= 0.38 + 0.62 * smoothStep(clamp((this.alt - surface) / 5, 0, 1));
+      const desiredBank = -input.turn * (input.slow ? 0.31 : 0.66);
+      // Critically damped roll, followed by a coordinated turn. A fast pass
+      // needs a wider turning circle than a slow final approach.
+      this.turnVelocity += ((desiredBank - this.bank) * 121 - 22 * this.turnVelocity) * dt;
+      this.bank += this.turnVelocity * dt;
+      yaw = -Math.tan(this.bank) * clamp(38 / Math.max(14, this.speed), 0.8, 2.06);
+      this.yaw += (yaw - this.yaw) * damp(13);
+    } else {
+      this.turnVelocity = 0;
+      this.yaw += (yaw - this.yaw) * damp(this.phase === "approach" ? 10 : 6.8);
+      this.bank += (-this.yaw * 0.39 - this.bank) * damp(5);
+    }
+    this.speed += (cruise - this.speed) * damp(input.slow ? 3.7 : manual ? 1.32 : 2.5);
     this.heading += this.yaw * dt;
     const vx = Math.sin(this.heading),
       vz = -Math.cos(this.heading);
@@ -198,8 +267,10 @@ export class Pilot {
       return;
     }
     if (this.alt === lower && this.lift < 0) this.lift = 0;
-    this.bank += (-this.yaw * 0.44 - this.bank) * damp(5);
-    const pitch = clamp(Math.atan2(this.alt - before, dt * Math.max(12, this.speed)) * 0.65, -0.42, 0.45);
+
+    const flare = strip && this.lift < 0 ? 1 - smoothStep(clamp((this.alt - surface) / 3.5, 0, 1)) : 0;
+    const path = Math.atan2(this.alt - before, dt * Math.max(12, this.speed));
+    const pitch = clamp(path * 0.74 * (1 - flare) + 0.085 * flare, -0.46, 0.48);
     this.pitch += (pitch - this.pitch) * damp(6);
   }
 }

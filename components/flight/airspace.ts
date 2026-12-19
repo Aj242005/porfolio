@@ -3,7 +3,7 @@ import { Pilot, fields, clamp, homeId, separation, smoothStep, type FlightState 
 import { buildDelhi, atmosphere } from "./delhi";
 import { plane } from "./world";
 import { type Mark } from "./journal";
-import { note, rustle } from "./audio";
+import { note, rustle, windSound } from "./audio";
 
 export type Controls = {
   pause: boolean;
@@ -21,6 +21,7 @@ export type Controls = {
 export interface Tower {
   publish: (s: FlightState) => void;
   land: (id: number) => void;
+  hint: (text: string) => void;
   ready: () => void;
   end: () => void;
   failure: () => void;
@@ -57,6 +58,7 @@ export function fly(
     if (id === homeId) tower.end();
     else tower.land(id);
   });
+  const wind = windSound();
   const rig = new T.Group(),
     craft = plane(marks);
   const wing = craft.group;
@@ -68,12 +70,12 @@ export function fly(
   shadow.width = shadow.height = 256;
   const ctx = shadow.getContext("2d")!;
   ctx.filter = "blur(9px)";
-  ctx.fillStyle = "#251521";
+  ctx.fillStyle = "#010103";
   ctx.beginPath();
-  ctx.moveTo(128, 18);
-  ctx.lineTo(237, 193);
-  ctx.lineTo(128, 222);
-  ctx.lineTo(19, 193);
+  ctx.moveTo(128, 2);
+  ctx.lineTo(226, 214);
+  ctx.lineTo(128, 238);
+  ctx.lineTo(30, 214);
   ctx.fill();
   const silhouette = new T.Mesh(
     new T.PlaneGeometry(2.42, 2.42),
@@ -116,7 +118,11 @@ export function fly(
     fold = controls.reduced ? 1 : 0,
     night = 0;
   let roll = 0,
-    loop = 0,
+    headingLag = 0,
+    previousHeading = 0,
+    cameraPitch = 0,
+    cameraRoll = 0,
+    lens = 0,
     last = performance.now(),
     frame = 0,
     acc = 0,
@@ -248,9 +254,11 @@ export function fly(
     last = now;
     if (document.hidden || (controls.pause && !controls.returning)) {
       release();
+      wind.update(0, 0, 0);
       return;
     }
     if (controls.returning || !started) {
+      if (controls.returning) wind.update(0, 0, 0);
       if (controls.returning) labels.forEach((label) => (label.hidden = true));
       if (controls.returning) fold = Math.max(0, fold - dt / 1.25);
       else fold = Math.min(1, fold + dt / 1.64);
@@ -295,10 +303,11 @@ export function fly(
       slow: controls.brake || keys.has(" "),
     };
     if (controls.roll || controls.loop) {
-      if (player.phase === "cruise" && !controls.reduced) {
-        if (controls.roll) roll = 1;
-        if (controls.loop) loop = 1;
-        rustle();
+      if (player.phase === "cruise" && !controls.reduced && !player.looping && !roll) {
+        if (controls.roll && player.alt > 4) roll = 1;
+        const success = roll || (controls.loop && player.loop((x, z) => city.floor(x, z, player.alt)));
+        if (success) rustle();
+        else tower.hint("Find open sky and build speed first");
       }
       controls.roll = controls.loop = false;
     }
@@ -308,6 +317,23 @@ export function fly(
       player.step(Math.min(left, 1 / 60), input, (x, z) => city.floor(x, z, player.alt));
     }
     const ground = player.phase === "parked";
+    const flow = clamp((player.speed - 5) / 35, 0, 1);
+    const bank = player.bank;
+    const lift = player.verticalSpeed;
+    wind.update(player.speed, bank, lift);
+    const respond = (hz: number) => (controls.reduced ? 1 : 1 - Math.exp(-hz * dt));
+    const headingChange = player.heading - previousHeading;
+    previousHeading = player.heading;
+    headingLag = clamp((headingLag - headingChange) * (1 - respond(8)), -0.145, 0.145);
+    cameraPitch += (player.pitch - cameraPitch) * respond(3.8);
+    cameraRoll += (bank - cameraRoll) * respond(4.2);
+    const stretch = controls.reduced ? 0 : clamp((player.speed - 25) / 20, -0.23, 1);
+    lens += (stretch - lens) * respond(3.5);
+    const fov = (w / h < 1 ? 67 : 53) + lens * 6;
+    if (Math.abs(fov - camera.fov) > 0.015) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
     const glance = controls.gaze || (key("e") - key("q")) * 1.33;
     gaze += (glance - gaze) * (controls.reduced ? 1 : 1 - Math.exp(-dt * 6));
     zoom += (zoomTarget - zoom) * (1 - Math.exp(-dt * 7));
@@ -316,30 +342,42 @@ export function fly(
       player.alt < 20 && Math.abs(player.x) < 10
         ? smoothStep(clamp((Math.abs(player.z - 80) - 14) / 20, 0, 1))
         : 1;
-    const viewYaw = player.heading + gaze * tunnel;
+    const viewYaw = player.heading + (gaze + headingLag) * tunnel;
     const vx = Math.sin(viewYaw),
       vz = -Math.cos(viewYaw);
     const rise = clamp((player.alt - 1) / 13, 0, 1);
     const distance = (w / h < 1 ? 10.5 : 11.8) * zoom;
     const scale = w / h < 1 ? Math.min(2.18, (4.2 * w) / h) : 2.52;
-    const targetY = player.alt + (scale * 0.34 - 0.73) * (1 - rise);
+    const targetY = player.alt + (scale * 0.165 - 0.73) * (1 - rise);
     rig.position.set(player.x, targetY, player.z);
-    rig.rotation.set(player.pitch, -player.heading, player.bank, "YXZ");
+    const flutter = controls.reduced
+      ? 0
+      : flow * (0.009 * Math.sin(clock * 7.6) + 0.006 * Math.sin(clock * 12.7));
+    const sweep = smoothStep(1 - roll) * Math.PI * 2;
+    rig.rotation.set(
+      player.pitch + player.loopAngle + flutter,
+      -player.heading,
+      bank + (roll ? sweep : 0),
+      "YXZ",
+    );
     wing.scale.setScalar(scale);
-    wing.rotation.z = 0;
-    wing.rotation.y = roll * Math.PI * 2;
-    wing.rotation.x = -Math.PI / 2 + loop * Math.PI * 2;
-    wing.position.y = rise * (0.13 * Math.sin(clock * 3) + 2.75 * Math.sin(loop * Math.PI));
-    roll = Math.max(0, roll - dt);
-    loop = Math.max(0, loop - dt * 0.72);
-    silhouette.position.set(player.x - 0.51 * player.alt, 0.31, player.z - 0.32 * player.alt);
+    wing.rotation.set(-Math.PI / 2, 0, 0);
+    wing.position.y = rise * (0.067 * Math.sin(clock * 2.8) + flutter);
+    if (!controls.reduced) {
+      craft.flex(
+        0.045 * flow + 0.026 * Math.abs(bank) + clamp(lift * 0.002, -0.025, 0.04) + flutter,
+        -bank * 0.067 + flutter * 0.5,
+      );
+    }
+    roll = Math.max(0, roll - dt / 1.26);
+    silhouette.position.set(player.x - 0.76 * targetY, 0.31, player.z - 0.32 * targetY);
     silhouette.rotation.y = -player.heading;
-    silhouette.scale.setScalar(scale);
-    silhouette.material.opacity = 0.48 * (1 - clamp(player.alt / 25, 0, 1));
+    silhouette.scale.set(scale * Math.abs(Math.cos(bank + sweep)), scale, 1);
+    silhouette.material.opacity = 0.64 * (1 - clamp(player.alt / 25, 0, 1));
 
-    let back = distance + rise * 1.45;
+    let back = distance + rise * 1.45 + lens * 1.24;
     back = Math.min(back, 11 + tunnel * 14);
-    let viewHeight = targetY + (4.02 + rise * 1.8) * zoom;
+    let viewHeight = targetY + (4.02 + rise * 2.12 - cameraPitch * 3.4) * zoom;
     if (tunnel < 1) viewHeight = Math.min(viewHeight, 21 + 20 * tunnel);
     // Probe the whole sightline, so a tower cannot slip between camera and plane.
     for (let d = 1; d < back; d += 1) {
@@ -353,12 +391,16 @@ export function fly(
       cz = player.z - vz * back;
     camera.position.set(cx, Math.max(viewHeight, city.floor(cx, cz, player.alt) + 1.05), cz);
     const forward = 8 * zoom;
-    look.set(player.x + vx * forward, targetY + (0.97 - rise * 2.1) * zoom, player.z + vz * forward);
+    look.set(
+      player.x + vx * forward,
+      targetY + (0.71 - rise * 2.0 + cameraPitch * 1.8) * zoom,
+      player.z + vz * forward,
+    );
     camera.lookAt(look);
-    if (!controls.reduced) camera.rotateZ(player.bank * 0.1);
+    if (!controls.reduced) camera.rotateZ(cameraRoll * 0.21);
     night += (Number(controls.evening) - night) * (controls.reduced ? 1 : Math.min(1, dt * 2));
     sky(camera.position, night, clock);
-    city.animate(clock);
+    city.animate(clock, night);
     gl.render(scene, camera);
     acc += dt;
     if (acc > 0.085 || (ground && acc > 0.06)) {
@@ -384,11 +426,13 @@ export function fly(
           if (o instanceof T.InstancedMesh) o.dispose();
           if (o instanceof T.Mesh || o instanceof T.Sprite) {
             o.geometry.dispose();
+            o.material.emissiveMap?.dispose();
             o.material.map?.dispose();
             o.material.dispose();
           }
           if (o instanceof T.DirectionalLight) o.shadow.dispose();
         });
+      wind.dispose();
       gl.dispose();
     },
   };

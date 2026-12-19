@@ -48,6 +48,7 @@ export default function Sky(props: Props) {
   const [stopped, setStopped] = useState(false),
     [night, setNight] = useState(false);
   const [map, setMap] = useState(false);
+  const [hint, setHint] = useState("");
   const [assist, setAssist] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null),
     hud = useRef<HTMLDivElement>(null);
@@ -86,6 +87,7 @@ export default function Sky(props: Props) {
 
   useEffect(() => {
     let disposed = false;
+    let clearHint: ReturnType<typeof setTimeout> | undefined;
     function fail() {
       if (disposed) return;
       api.current?.dispose();
@@ -105,6 +107,11 @@ export default function Sky(props: Props) {
               : s,
           ),
         land: (id) => current.current.onOpen(id),
+        hint(text) {
+          setHint(text);
+          clearTimeout(clearHint);
+          clearHint = setTimeout(() => setHint(""), 2100);
+        },
         ready: () => setMode("live"),
         end: () => current.current.onEnd(),
         failure: fail,
@@ -121,6 +128,7 @@ export default function Sky(props: Props) {
     window.addEventListener("keydown", key);
     return () => {
       disposed = true;
+      clearTimeout(clearHint);
       api.current?.dispose();
       api.current = null;
       window.removeEventListener("keydown", key);
@@ -363,6 +371,8 @@ export default function Sky(props: Props) {
                   Fly manually
                 </button>
               </>
+            ) : hint ? (
+              <span role="status">{hint}</span>
             ) : waypoint && waypoint !== closest ? (
               <span className="bearing">
                 <ArrowUp style={{ transform: "rotate(" + state.bearing + "deg)" }} />

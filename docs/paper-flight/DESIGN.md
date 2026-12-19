@@ -30,6 +30,10 @@ Select **Fold & fly** and then **Take off**. Fly straight through India Gate for
 | Choose a destination | M and tab through the map | Airports or a floating label |
 | Pause | P or Escape | Pause button |
 
+The paper dart folds from a rectangular sheet. The wings flex with speed and turning load. Steering banks the plane before it changes heading, and a faster pass needs a wider turn. The glider trims level with the controls released. Climbing costs speed, descending restores it and the nose lifts just above the runway to soften the landing.
+
+For a loop, build speed and leave clear space above, behind and in front of the plane. The loop follows a vertical circle and trades speed for height. If there is too little room, the aircraft stays on course. The camera follows with a small delay. When sound is enabled, wind responds to turns and speed.
+
 **Fly myself** is the default map mode. Selecting an airport sets a compass bearing. It never starts the engine or commands touchdown. The pilot can fly across the runway at low altitude and continue. The entire 19 m × 84 m strip accepts contact. Contact keeps the aircraft’s lateral position and heading. Ground steering and braking determine where the plane stops, bounded by the edge of the strip. The next departure starts at that spot.
 
 **Guided landing** is optional. Guidance steers toward an approach point and uses the same surface contact model. Steering, changing altitude, braking or boosting cancels guidance in flight. Outside the airfields, terrain clearance and a gentle boundary turn keep the world approachable. The flight model is designed for play.

@@ -107,61 +107,174 @@ export function satellite() {
   return g;
 }
 
-// Each half uses the same seven paper vertices. The top corners tuck below
-// the nose, the center ridge drops, and the outer panels lift into wings.
+// Each side starts as a rectangular half-sheet. The radial cuts coincide with
+// creases, so all layers stay joined as the corners, shoulders and keel fold.
+const length = 2.24,
+  width = 1.04,
+  keel = 0.122;
+const corner = Math.PI / 4,
+  shoulder = corner / 2;
+const hinge = (a: number) => new T.Vector3(Math.sin(a), -Math.cos(a), 0);
+const axis = [hinge(corner), hinge(shoulder), hinge(keel), hinge(0)];
+
+function stock(mark: Mark) {
+  const paper = document.createElement("canvas");
+  paper.width = 512;
+  paper.height = 1024;
+  const c = paper.getContext("2d")!;
+  const grain = c.createImageData(512, 1024);
+  let seed = 423;
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  for (let i = 0; i < grain.data.length; i += 4) {
+    const shade = (random() + random() - 1) * 13;
+    grain.data[i] = 248 + shade;
+    grain.data[i + 1] = 247 + shade;
+    grain.data[i + 2] = 241 + shade;
+    grain.data[i + 3] = 255;
+  }
+  c.putImageData(grain, 0, 0);
+  c.strokeStyle = "rgba(106,95,79,.08)";
+  for (let i = 0; i < 4300; i++) {
+    const x = random() * 512,
+      y = random() * 1024;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x + random() * 6 - 3, y + random() * 5);
+    c.stroke();
+  }
+  // Contact shading inside the folded ridge and along the doubled leading edge.
+  c.save();
+  c.scale(512 / width, 1024 / length);
+  for (const [a, d] of [
+    [keel, 0.055],
+    [shoulder, 0.019],
+    [corner, 0.012],
+  ]) {
+    c.save();
+    c.rotate(-a);
+    const shade = c.createLinearGradient(-d, 0, d, 0);
+    shade.addColorStop(0, "rgba(92,74,69,0)");
+    shade.addColorStop(0.44, "rgba(76,61,54,0.32)");
+    shade.addColorStop(0.5, "rgba(255,255,255,0.98)");
+    shade.addColorStop(0.59, "rgba(113,89,66,0.16)");
+    shade.addColorStop(1, "rgba(93,74,49,0)");
+    c.fillStyle = shade;
+    c.fillRect(-d, 0, 2 * d, 3);
+    c.restore();
+  }
+  c.restore();
+  if (mark.length) drawMark(c, mark, 166, 758, 157, 105);
+  const map = new T.CanvasTexture(paper);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 4;
+  return new T.MeshStandardMaterial({
+    map,
+    side: T.DoubleSide,
+    roughness: 0.93,
+    flatShading: true,
+    vertexColors: true,
+  });
+}
+
 export function plane(mark: Mark) {
   const group = new T.Group();
-  const paper = document.createElement("canvas");
-  paper.width = paper.height = 512;
-  const c = paper.getContext("2d")!;
-  const pixels = c.createImageData(512, 512);
-  for (let i = 0; i < pixels.data.length; i += 4) {
-    const n = Math.random() * 13;
-    pixels.data.set([255 - n, 249 - n, 230 - n, 255], i);
-  }
-  c.putImageData(pixels, 0, 0);
-  const panels = [-1, 1].map((s) => {
+  const divisions = [
+    0,
+    keel,
+    shoulder,
+    Math.atan(width / length),
+    corner - keel,
+    corner,
+    corner + keel,
+    3 * shoulder,
+    2 * corner - keel,
+    2 * corner,
+  ];
+  const rows = 7;
+  const panels = [-1, 1].map((side) => {
     const geom = new T.BufferGeometry();
-    geom.setAttribute("position", new T.Float32BufferAttribute(new Float32Array(21), 3));
-    geom.setAttribute(
-      "uv",
-      new T.Float32BufferAttribute([0, 1, 0.21, 0.08, 1, 0, 1, 1, 0.21, 0.49, 0, 0, 0.11, 0.04], 2),
-    );
-    geom.setIndex([0, 1, 2, 0, 2, 3, 0, 4, 1, 0, 6, 4, 0, 5, 6, 4, 6, 1]);
-    if (s === 1) drawMark(c, mark, 169, 329, 171, 105);
-    const data = c.getImageData(0, 0, 512, 512);
-    const map = new T.DataTexture(new Uint8Array(data.data.buffer), 512, 512);
-    map.flipY = true;
-    map.colorSpace = T.SRGBColorSpace;
-    map.needsUpdate = true;
-    map.minFilter = T.LinearFilter;
-    map.magFilter = T.LinearFilter;
-    const face = new T.Mesh(geom, new T.MeshStandardMaterial({ map, side: T.DoubleSide, roughness: 0.95 }));
+    const coords: number[] = [],
+      uv: number[] = [],
+      colors: number[] = [],
+      indices: number[] = [];
+    const vertices: { x: number; y: number; theta: number; t: number }[] = [];
+    for (let edge = 1; edge < divisions.length; edge++) {
+      const start = vertices.length;
+      const a = divisions[edge - 1],
+        b = divisions[edge];
+      for (let j = 0; j <= rows; j++) {
+        const t = j / rows;
+        for (const theta of [a, b]) {
+          const r = t * Math.min(width / Math.sin(theta), length / Math.cos(theta));
+          const x = Math.sin(theta) * r,
+            y = Math.cos(theta) * r;
+          vertices.push({ x, y, theta, t });
+          coords.push(x * side, 1.2 - y, 0);
+          uv.push(x / width, 1 - y / length);
+          const tone = (a === 0 ? 0.62 : a >= shoulder ? 0.84 : 1) * (0.96 + t * 0.04);
+          colors.push(tone, tone, tone);
+        }
+        if (j) {
+          const k = start + j * 2;
+          indices.push(k - 2, k + 1, k);
+          if (j > 1) indices.push(k - 2, k - 1, k + 1);
+        }
+      }
+    }
+    geom.setAttribute("position", new T.Float32BufferAttribute(coords, 3).setUsage(T.DynamicDrawUsage));
+    geom.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    geom.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+    geom.setIndex(indices);
+    geom.boundingSphere = new T.Sphere(new T.Vector3(), 3);
+    const face = new T.Mesh(geom, stock(side > 0 ? mark : []));
+    face.receiveShadow = true;
     group.add(face);
-    return { geom, s };
+    return { geom, vertices, side, rest: new Float32Array(coords.length) };
   });
+  const p = new T.Vector3();
   function fold(t: number) {
-    const tuck = smooth(t * 2.2),
-      spine = smooth((t - 0.28) * 2.2),
-      lift = smooth((t - 0.54) * 2.18);
-    panels.forEach(({ geom, s }) => {
-      const pos = geom.attributes.position;
-      pos.setXYZ(0, 0, 0.94, 0);
-      pos.setXYZ(1, s * (0.26 - 0.13 * spine), -0.9 + 0.22 * lift, 0.16 * lift);
-      pos.setXYZ(2, s * (1.25 - 0.28 * spine), -0.9 + 0.45 * lift, 0.21 * lift);
-      pos.setXYZ(
-        3,
-        s * (1.25 - 1.19 * tuck),
-        0.94 - 1.51 * tuck,
-        -Math.sin(Math.PI * tuck) * 0.97 - 0.1 * tuck,
-      );
-      pos.setXYZ(4, s * (0.26 - 0.21 * spine), 0.1, -0.04 * spine);
-      pos.setXYZ(5, 0, -0.9, -0.34 * spine);
-      pos.setXYZ(6, s * (0.12 - 0.1 * spine), -0.9 + 0.09 * spine, -0.09 * spine);
+    const first = smooth(t * 3.1);
+    const second = smooth((t - 0.21) * 3.1);
+    const pinch = smooth((t - 0.48) * 2.8);
+    const open = smooth((t - 0.62) * 2.64);
+    for (const { geom, vertices, side, rest } of panels) {
+      const pos = geom.getAttribute("position");
+      vertices.forEach(({ x, y, theta }, i) => {
+        p.set(x, -y, 0);
+        if (theta > corner) p.applyAxisAngle(axis[0], -(Math.PI - 0.014) * first);
+        const angle = Math.min(theta, 2 * corner - theta);
+        if (angle > shoulder) p.applyAxisAngle(axis[1], -(Math.PI - 0.053) * second);
+        if (Math.min(angle, corner - angle) > keel) p.applyAxisAngle(axis[2], -1.333 * open);
+        p.applyAxisAngle(axis[3], 1.431 * pinch);
+        const span = Math.max(0, p.x);
+        // Slight reflex on the trailing edge and a swept, lifted tip.
+        const tip = smooth((span - 0.53) / 0.19) * open;
+        pos.setXYZ(
+          i,
+          side * p.x * (1 + 0.31 * open),
+          1.2 + p.y + 0.26 * span * open,
+          p.z - 0.145 * pinch + 0.024 * tip + 0.024 * open * smooth((-p.y - 2.05) / 0.19),
+        );
+      });
       pos.needsUpdate = true;
       geom.computeVertexNormals();
-    });
+      if (t === 1) rest.set(pos.array);
+    }
+  }
+  // Bending is rooted at the centre crease. No stretching or shaking of the nose.
+  function flex(load: number, twist: number) {
+    for (const { geom, side, rest } of panels) {
+      const pos = geom.getAttribute("position");
+      for (let i = 0; i < pos.count; i++) {
+        const reach = Math.abs(rest[i * 3]);
+        const a = reach * (load + side * twist);
+        pos.setX(i, rest[i * 3] * Math.cos(a));
+        pos.setZ(i, rest[i * 3 + 2] + reach * Math.sin(a));
+      }
+      pos.needsUpdate = true;
+      geom.computeVertexNormals();
+    }
   }
   fold(1);
-  return { group, fold };
+  return { group, fold, flex };
 }

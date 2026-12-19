@@ -37,6 +37,93 @@ function pavement() {
   return new T.MeshLambertMaterial({ map: tex });
 }
 
+// Paint each storey once. Repeating it in UV space keeps the distant skyline
+// detailed on integrated graphics without adding a mesh for each window.
+function streets(scene: T.Scene) {
+  const tile = document.createElement("canvas");
+  tile.width = 512;
+  tile.height = 256;
+  const lights = tile.cloneNode() as HTMLCanvasElement;
+  const ctx = tile.getContext("2d")!,
+    glow = lights.getContext("2d")!;
+  const plaster = ctx.createLinearGradient(0, 0, 0, 256);
+  plaster.addColorStop(0, "#ac9e99");
+  plaster.addColorStop(0.14, "#fffefd");
+  plaster.addColorStop(1, "#f5edeb");
+  ctx.fillStyle = plaster;
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = "#907b6940";
+  ctx.fillRect(0, 238, 512, 6);
+  ctx.fillStyle = "#fffdf5";
+  ctx.fillRect(0, 244, 512, 12);
+  for (let i = 0; i < 3; i++) {
+    const x = 44 + i * 168;
+    ctx.fillStyle = "#a19998";
+    ctx.fillRect(x - 5, 43, 98, 146);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(x - 3, 48, 95, 140);
+    const sky = ctx.createLinearGradient(0, 55, 0, 181);
+    sky.addColorStop(0, "#343c52");
+    sky.addColorStop(0.35, "#7cb4db");
+    sky.addColorStop(1, "#444e69");
+    ctx.fillStyle = sky;
+    for (const offset of [3, 46]) {
+      ctx.fillRect(x + offset, 55, 39, 125);
+      if (i !== 1) {
+        glow.fillStyle = offset === 3 ? "#ffbb62" : "#ffdf93";
+        glow.fillRect(x + offset, 55, 39, 125);
+      }
+    }
+    ctx.fillStyle = "#e7e3e5";
+    ctx.fillRect(x, 96, 88, 5);
+    ctx.fillStyle = "#7863534f";
+    ctx.fillRect(x - 12, 195, 106, 9);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(x - 10, 183, 109, 12);
+  }
+  const map = new T.CanvasTexture(tile),
+    emissiveMap = new T.CanvasTexture(lights);
+  for (const texture of [map, emissiveMap]) {
+    texture.wrapS = texture.wrapT = T.RepeatWrapping;
+    texture.colorSpace = T.SRGBColorSpace;
+    texture.anisotropy = 4;
+  }
+  const material = new T.MeshLambertMaterial({
+    map,
+    emissiveMap,
+    emissive: 0xffc775,
+    emissiveIntensity: 0,
+  });
+  const levels = new Map<number, { matrix: T.Matrix4; color: T.Color }[]>();
+  function house(color: number, x: number, z: number, w: number, height: number, d: number, yaw = 0) {
+    const storeys = Math.max(1, Math.round(height / 4.1));
+    const matrix = new T.Matrix4()
+      .makeRotationY(yaw)
+      .scale(new T.Vector3(w, height, d))
+      .setPosition(x, height / 2, z);
+    if (!levels.has(storeys)) levels.set(storeys, []);
+    levels.get(storeys)!.push({ matrix, color: new T.Color(color) });
+  }
+  function finish() {
+    for (const [n, buildings] of levels) {
+      const geometry = new T.BoxGeometry();
+      const uv = geometry.getAttribute("uv");
+      for (let i = 0; i < uv.count; i++) {
+        if (geometry.getAttribute("normal").getY(i)) uv.setXY(i, 0.02, 0.7);
+        else uv.setXY(i, uv.getX(i) * (n >= 5 ? 2 : 1), uv.getY(i) * n);
+      }
+      const mesh = new T.InstancedMesh(geometry, material, buildings.length);
+      buildings.forEach(({ matrix, color }, i) => {
+        mesh.setMatrixAt(i, matrix);
+        mesh.setColorAt(i, color);
+      });
+      mesh.castShadow = mesh.receiveShadow = true;
+      scene.add(mesh);
+    }
+  }
+  return { house, finish, material };
+}
+
 const pi = Math.PI;
 const cream = 0xffedce,
   sandstone = 0xdf8655,
@@ -55,6 +142,7 @@ export function buildDelhi(scene: T.Scene, compact = false) {
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const pick = (palette: number[]) => palette[Math.floor(random() * palette.length)];
   const { box, gem, cyl, finish } = kit(true);
+  const blocks = streets(scene);
   const heights = new Float32Array(400 * 400);
   function restrict(x: number, z: number, w: number, d: number, h: number) {
     for (let i = Math.floor((x - w / 2) / 2); i <= Math.ceil((x + w / 2) / 2); i++)
@@ -281,7 +369,9 @@ export function buildDelhi(scene: T.Scene, compact = false) {
         z = j * 18;
       if (reserved(x, z)) continue;
       if (compact && (Math.abs(x) > 245 || Math.abs(z) > 265)) {
-        box(pick([0xe6aa84, 0xe59b74, cream]), x, 3, z, 12, 8 + random() * 10, 12);
+        const h = 8 + random() * 10;
+        blocks.house(pick([0xe6aa84, 0xe59b74, cream]), x, z, 12, h, 12);
+        restrict(x, z, 14, 14, h + 2);
         continue;
       }
       if (random() < 0.36) {
@@ -294,7 +384,7 @@ export function buildDelhi(scene: T.Scene, compact = false) {
       const paint = pick([
         0xf9dcad, 0xf6bb8b, 0xe88b65, 0xd07d54, 0xf5c5b4, 0xffebc8, 0x80abb2, 0xe3a057, 0xe68b66,
       ]);
-      box(paint, x, h * 0.5, z, w, h, d);
+      blocks.house(paint, x, z, w, h, d);
       box(cream, x, h, z, w + 0.75, 0.61, d + 0.78);
       box(paint, x, h + 0.21, z, w - 0.92, 0.48, d - 0.92);
       if (random() < 0.65) {
@@ -302,11 +392,11 @@ export function buildDelhi(scene: T.Scene, compact = false) {
         cyl(pick([navy, 0x739aaa, 0x48555b]), x + 2.27, h + 1.55, z - 1.21, 1.38, 2.48, 1, 10);
       }
       for (const s of [-1, 1]) {
-        if (compact && Math.hypot(x, z) > 176) continue;
-        for (let k = 2.6; k < h - 0.8; k += 4.25) {
-          for (let u = -1; u <= 1; u++)
-            box(0x48606a, x + w * 0.278 * u, k, z + s * d * 0.502, 1.65, 1.82, 0.18);
-          box(0x935541, x + s * w * 0.502, k, z, 0.17, 1.8, d * 0.68);
+        if ((i + 2 * j) % 3 === 0 && h > 8) {
+          box(cream, x, 4.2, z + s * d * 0.51, w * 0.91, 0.24, 1.5);
+          box(navy, x, 4.97, z + s * (d * 0.51 + 0.7), w * 0.88, 0.13, 0.17);
+          for (const part of [-1, 0, 1])
+            box(navy, x + w * 0.43 * part, 4.53, z + s * (d * 0.51 + 0.7), 0.11, 1, 0.11);
         }
         if (random() < 0.6) tree(x + 7.5 * s, z - 6, 0.92);
       }
@@ -316,10 +406,9 @@ export function buildDelhi(scene: T.Scene, compact = false) {
     const a = i * 2.4,
       r = 394 + random() * 210,
       h = 9 + random() * 37;
-    box(
+    blocks.house(
       pick([0xcfa681, 0xb48e72, 0xc77a64, 0xfac68d]),
       Math.cos(a) * r,
-      h / 2,
       Math.sin(a) * r,
       22,
       h,
@@ -338,6 +427,7 @@ export function buildDelhi(scene: T.Scene, compact = false) {
 
   // Use one shadow pass for the static architectural model.
   finish(scene);
+  blocks.finish();
   const cars: T.Group[] = [];
   for (let n = 0; n < 24; n++) {
     const car = new T.Group();
@@ -355,7 +445,8 @@ export function buildDelhi(scene: T.Scene, compact = false) {
     scene.add(car);
     cars.push(car);
   }
-  function animate(time: number) {
+  function animate(time: number, night: number) {
+    blocks.material.emissiveIntensity = night * night * 0.78;
     flags.forEach((f, i) => {
       f.rotation.y = 0.4 * Math.cos(time * 1.7 + i) + 0.9;
       f.rotation.z = -0.23 + 0.1 * Math.sin(time * 4 + i);
@@ -454,5 +545,6 @@ export function atmosphere(scene: T.Scene) {
     light.intensity = 2.72 - night * 1.55;
     fog.color.copy(dayFog).lerp(duskFog, night);
     clouds.rotation.y = t * 0.002;
+    clouds.material.emissiveIntensity = 0.84 - night * 0.68;
   };
 }

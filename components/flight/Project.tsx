@@ -93,7 +93,7 @@ function Dock({ mark }: { mark: Mark }) {
           target.scale.setScalar(size);
           target.position.set(w * 0.737, h * 0.5, 0);
           const planeSize = Math.min(w * 0.114, h * 0.24);
-          const contact = target.position.x - size * 0.66 - planeSize * 0.94;
+          const contact = target.position.x - size * 0.66 - planeSize * 1.16;
           craft.position.set(
             0.15 * w + (contact - 0.15 * w) * current.distance,
             h * (0.5 + current.offset * 0.0035),
