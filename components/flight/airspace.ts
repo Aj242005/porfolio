@@ -109,6 +109,7 @@ export function fly(
   const labels = Array.from(hud.querySelectorAll<HTMLElement>("[data-airport]"));
 
   const marker = new T.Vector3();
+  let needsRedraw = false;
   let w = 1,
     h = 1;
   function resize() {
@@ -118,6 +119,7 @@ export function fly(
       Math.min(pixelRatio, Math.sqrt((software ? 545000 : compact ? 1270000 : 3300000) / (w * h))),
     );
     gl.setSize(w, h, false);
+    needsRedraw = true;
     // Keep the glider's tail above the touch row and route prompt, including
     // phones in landscape. Shift the projection without pitching the aircraft.
     const touch = w <= 760 || matchMedia("(pointer: coarse)").matches;
@@ -148,6 +150,7 @@ export function fly(
     lens = 0,
     showcase = 0,
     scenic = 0,
+    boom = 30,
     last = performance.now(),
     frame = 0,
     acc = 0,
@@ -196,8 +199,14 @@ export function fly(
     keys.clear();
     controls.turn = 0;
     controls.climb = 0;
-    controls.brake = controls.boost = false;
+    controls.brake = controls.boost = controls.roll = controls.loop = false;
   }
+  function visibility() {
+    last = performance.now();
+    release();
+    if (document.hidden) wind.update(0, 0, 0);
+  }
+  document.addEventListener("visibilitychange", visibility);
   window.addEventListener("keydown", down);
   window.addEventListener("keyup", up);
   window.addEventListener("blur", release);
@@ -223,7 +232,7 @@ export function fly(
       marker.set(f.x, 24, f.z).project(camera);
       const x = ((1 + marker.x) * w) / 2,
         y = ((1 - marker.y) * h) / 2;
-      const visible =
+      let visible =
         player.phase !== "parked" &&
         player.phase !== "landing" &&
         marker.z < 1 &&
@@ -234,6 +243,17 @@ export function fly(
         x < w &&
         y > 0 &&
         y < h * 0.69;
+      // Do not offer a runway through a wall, peak or tower in front of it.
+      if (visible) {
+        const from = camera.position;
+        for (let u = 5 / d; u < 0.98; u += 4 / d) {
+          const height = from.y + (24 - from.y) * u;
+          if (city.floor(from.x + (f.x - from.x) * u, from.z + (f.z - from.z) * u, height) > height) {
+            visible = false;
+            break;
+          }
+        }
+      }
       label.hidden = !visible;
       if (!visible) continue;
       label.style.transform =
@@ -296,10 +316,16 @@ export function fly(
     const dt = clamp(elapsed, 0, 0.25);
     last = now;
     if (document.hidden || (controls.pause && !controls.returning)) {
+      if (started && needsRedraw && !document.hidden) {
+        gl.render(scene, camera);
+        needsRedraw = false;
+        overlay();
+      }
       release();
       wind.update(0, 0, 0);
       return;
     }
+    needsRedraw = false;
     if (controls.returning || !started) {
       if (controls.returning) wind.update(0, 0, 0);
       if (controls.returning) labels.forEach((label) => (label.hidden = true));
@@ -355,7 +381,7 @@ export function fly(
     };
     if (controls.roll || controls.loop) {
       if (player.phase === "cruise" && !controls.reduced && !player.looping && !roll) {
-        if (controls.roll && player.alt > 4) roll = 1;
+        if (controls.roll && player.alt > 4 && !portal(player.x, player.z, player.alt, 8)) roll = 1;
         const success = roll || (controls.loop && player.loop((x, z) => city.floor(x, z, player.alt)));
         if (success) rustle();
         else tower.hint("Find open sky and build speed first");
@@ -461,7 +487,6 @@ export function fly(
       bank + (roll ? sweep : 0),
       "YXZ",
     );
-    wing.scale.setScalar(scale);
     wing.rotation.set(-Math.PI / 2, 0, 0);
     wing.position.y = rise * (0.067 * Math.sin(clock * 2.8) + flutter);
     if (!controls.reduced) {
@@ -479,22 +504,29 @@ export function fly(
     let back = distance + rise * 1.45 + lens * 1.24 + 12 * reveal;
     back = Math.min(back, 11 + tunnel * 14);
     let viewHeight = targetY + (4.02 + rise * 2.12 - cameraPitch * 3.4) * zoom + 12 * reveal;
-    if (gap) viewHeight = Math.min(viewHeight, gap.roof + 0.8 + 20 * tunnel);
-    // Probe the whole sightline, so a tower cannot slip between camera and plane.
-    for (let d = 1; d < back; d += 1) {
-      const obstruction = city.floor(player.x - vx * d, player.z - vz * d, player.alt);
-      if (obstruction > targetY + ((viewHeight - targetY) * d) / back) {
-        back = Math.max(3, d - 1);
+    if (gap) viewHeight = Math.min(viewHeight, gap.roof + 20 * tunnel);
+    // Sweep from the glider to the intended eye position at the actual ray
+    // height. Pull forward immediately, then extend gently after a close pass.
+    const slope = (viewHeight - targetY) / back;
+    let available = back;
+    for (let d = 0.5; d < back + 0.5; d += 0.5) {
+      const probe = Math.min(d, back),
+        y = targetY + slope * probe;
+      const obstruction = city.floor(player.x - vx * probe, player.z - vz * probe, y);
+      if (obstruction > y + 0.05) {
+        available = Math.max(0.55, probe - 0.64);
         break;
       }
     }
-    const cx = player.x - vx * back,
-      cz = player.z - vz * back;
-    camera.position.set(cx, Math.max(viewHeight, city.floor(cx, cz, player.alt) + 1.05), cz);
-    const forward = 8 * zoom;
+    boom = Math.min(available, boom + (available - boom) * respond(6));
+    // Keep the tail and wingtips in frame even at minimum camera clearance.
+    const squeeze = clamp(boom / (7.5 * zoom), 0.06, 1);
+    wing.scale.setScalar(scale * squeeze);
+    camera.position.set(player.x - vx * boom, targetY + slope * boom, player.z - vz * boom);
+    const forward = 8 * zoom * squeeze;
     look.set(
       player.x + vx * forward,
-      targetY + (0.71 - rise * 2.0 + cameraPitch * 1.8) * zoom + showcase * 2.92 + scenic * 3.4,
+      targetY + ((0.71 - rise * 2.0 + cameraPitch * 1.8) * zoom + showcase * 2.92 + scenic * 3.4) * squeeze,
       player.z + vz * forward,
     );
     camera.lookAt(look);
@@ -518,6 +550,7 @@ export function fly(
       release();
       player.explore(index, nearby);
       if (nearby) {
+        boom = 30;
         zoom = zoomTarget = 1;
         gaze = headingLag = cameraPitch = cameraRoll = roll = showcase = lens = 0;
         settle = scenic = 1;
@@ -529,6 +562,7 @@ export function fly(
     dispose() {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", release);

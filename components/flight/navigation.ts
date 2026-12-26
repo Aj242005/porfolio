@@ -119,9 +119,20 @@ export class Pilot {
     const closest = fields
       .filter((f) => f.id !== this.lastDeparture)
       .sort((a, b) => separation(a, this) - separation(b, this))[0];
+    // Choose the nearest sight when city landmarks are close together.
+    let nearby = -1;
+    let nearest = 102;
+    sights.forEach((s, i) => {
+      const d = separation(s, this);
+      if (d < nearest) {
+        nearby = i;
+        nearest = d;
+      }
+    });
     const point = sights[this.sight] ?? fields[this.waypoint >= 0 ? this.waypoint : this.target];
     return {
       sight: this.sight,
+      nearby,
       waypoint: this.waypoint,
       bearing: point
         ? Math.round((angle(Math.atan2(point.x - this.x, this.z - point.z) - this.heading) * 180) / Math.PI)
@@ -223,7 +234,7 @@ export class Pilot {
     let cruise = input.slow ? 8 : input.boost ? 46 : 25;
     let yaw = input.turn * (input.slow ? 0.69 : 1.25);
     let vertical = input.climb * (input.slow ? 6 : input.climb < 0 ? 12 : 15);
-    let clearance = 0;
+    let requiredLift = 0;
     if (this.lastDeparture >= 0 && separation(this, fields[this.lastDeparture]) > 55)
       this.lastDeparture = -1;
     if (this.phase === "takeoff") {
@@ -292,8 +303,31 @@ export class Pilot {
       vz = -Math.cos(this.heading);
     const exposure = manual ? smoothStep(clamp((this.alt - 4) / 5, 0, 1)) : 0;
     const inside = portal(this.x, this.z, before);
-    this.x += (vx * this.speed + this.driftX * exposure) * dt;
-    this.z += (vz * this.speed + this.driftZ * exposure) * dt;
+    const dx = vx * this.speed + this.driftX * exposure,
+      dz = vz * this.speed + this.driftZ * exposure;
+    const startX = this.x,
+      startZ = this.z;
+    let advance = 1;
+    // Estimate time to the obstacle using ground velocity, including drift.
+    // Braking is preferable to an instantaneous change in altitude at a cliff.
+    if (!inside && !this.runway()) {
+      const range = Math.min(74, Math.max(18, this.speed * 1.55));
+      for (let d = 1; d <= range; d += 2) {
+        const seconds = d / Math.max(1, this.speed);
+        const x = startX + dx * seconds,
+          z = startZ + dz * seconds;
+        const gap = portal(x, z, before);
+        const obstacle = floor(x, z);
+        if (obstacle > before && (obstacle - before > d * 0.13 || d < 7)) {
+          requiredLift = Math.max(requiredLift, (obstacle - before) / Math.max(0.08, seconds - 0.09));
+        }
+        // Do not react to a distant building on the other side of an opening.
+        if (gap) break;
+      }
+      advance = Math.min(1, 30 / Math.max(1, requiredLift));
+    }
+    this.x += dx * advance * dt;
+    this.z += dz * advance * dt;
 
     // Slide along the opening rather than popping up through the roof
     // when a turn would graze a pier. Both ends remain open.
@@ -307,22 +341,27 @@ export class Pilot {
       this.x += correction * inside.cos;
       this.z -= correction * inside.sin;
     }
-    const crossing = portal(this.x, this.z, before);
-    const strip = this.runway();
-    const canLand = this.phase !== "takeoff" && strip && (this.target < 0 || strip.id === this.target);
-    // Keep terrain assistance out of the entire painted runway, including its ends.
-    if (!strip && !crossing) {
-      const lookAhead = Math.min(34, 5 + this.speed * 0.85);
-      for (let d = 0; d <= lookAhead; d += 2)
-        clearance = Math.max(clearance, floor(this.x + vx * d, this.z + vz * d) - d * 0.46);
+    let crossing = portal(this.x, this.z, before);
+    let strip = this.runway();
+    let support = strip ? surface : Math.max(surface + 0.65, floor(this.x, this.z));
+    // A turn, side gust or runway departure can expose a new face between
+    // projections. Hold short of the face until there is room to clear it.
+    if (!strip && support > before + dt * 36) {
+      this.x = startX;
+      this.z = startZ;
+      requiredLift = 36;
+      crossing = inside;
+      strip = this.runway();
+      support = strip ? surface : Math.max(surface + 0.65, floor(this.x, this.z));
     }
+    const canLand = this.phase !== "takeoff" && strip && (this.target < 0 || strip.id === this.target);
     const levelOff = manual && !input.climb;
     this.lift += (vertical - this.lift) * damp(levelOff ? 6.6 : vertical === 0 ? 8 : 5.4);
-    if (clearance > this.alt) this.lift = Math.max(this.lift, Math.min(38, (clearance - this.alt) * 5));
-    const lower = strip ? surface : Math.max(surface + 0.65, floor(this.x, this.z));
-    this.alt = clamp(this.alt + this.lift * dt, lower, crossing?.roof ?? 106);
+    if (requiredLift > 0 && !crossing) this.lift = Math.max(this.lift, Math.min(36, requiredLift));
+    const lower = Math.min(support, before + dt * 36);
+    this.alt = clamp(before + this.lift * dt, lower, crossing?.roof ?? 106);
     if (crossing && this.alt >= crossing.roof && this.lift > 0) this.lift = 0;
-    if (canLand && this.alt <= surface && this.lift <= 0) {
+    if (strip && canLand && this.alt <= surface && this.lift <= 0) {
       this.parked = strip.id;
       this.phase = "landing";
       this.cancel();

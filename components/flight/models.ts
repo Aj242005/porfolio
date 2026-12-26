@@ -59,13 +59,24 @@ export function kit(spatial = false) {
   function gem(col: number, x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0) {
     add("canopy", () => new T.DodecahedronGeometry(1), col, x, y, z, w, h, d, yaw);
   }
-  function finish(scene: T.Object3D) {
+  function finish(scene: T.Object3D, glow?: T.MeshLambertMaterial) {
     const shared = new T.MeshLambertMaterial({ flatShading: true });
     const petals = new T.MeshLambertMaterial({ side: T.DoubleSide, flatShading: true });
-    batches.forEach(({ shape, matrices, colors }) => {
+    let terrain: T.MeshLambertMaterial | undefined;
+    batches.forEach(({ shape, matrices, colors }, key) => {
       const mesh = new T.InstancedMesh(
         shape,
-        shape.type === "BufferGeometry" ? petals : shared,
+        shape.hasAttribute("color")
+          ? (terrain ??= new T.MeshLambertMaterial({
+              vertexColors: true,
+              flatShading: true,
+              side: T.DoubleSide,
+            }))
+          : key === "light" && glow
+            ? glow
+            : shape.type === "BufferGeometry"
+              ? petals
+              : shared,
         matrices.length,
       );
       matrices.forEach((m, i) => {
@@ -80,6 +91,9 @@ export function kit(spatial = false) {
       mesh.computeBoundingSphere();
       scene.add(mesh);
     });
+  }
+  function light(x: number, y: number, z: number, w: number, h: number, d: number, color = 0x41332c) {
+    add("light", () => new T.BoxGeometry(), color, x, y, z, w, h, d);
   }
   // Nine-fold Lotus Temple. Each petal has two curved faces and a central seam.
   function lotus() {
@@ -151,7 +165,7 @@ export function kit(spatial = false) {
     }
     cyl(gold, qx, 61, qz, 1.68, 2, 0.42);
   }
-  return { box, gem, cyl, add, finish, lotus, minar };
+  return { box, gem, cyl, add, light, finish, lotus, minar };
 }
 
 type Kit = ReturnType<typeof kit>;
@@ -173,20 +187,40 @@ export function monument(parent: T.Object3D, name: Landmark, x: number, z: numbe
   return group;
 }
 
-// Extrude the stone above a semicircular opening, leaving the passage hollow.
+// Build the stone above a semicircular opening, leaving the passage hollow.
 export function vault(width: number, rise: number, depth: number) {
-  const path = new T.Shape();
-  const r = width / 2;
-  path.moveTo(-r, 0);
-  path.absarc(0, 0, r, pi, 0, true);
-  path.lineTo(r, rise);
-  path.lineTo(-r, rise);
-  path.closePath();
-  return new T.ExtrudeGeometry(path, { depth, bevelEnabled: false, curveSegments: 24 }).translate(
-    0,
-    0,
-    -depth / 2,
-  );
+  // Explicitly skin the two faces, curved soffit and outside of the stone.
+  // Unbevelled ExtrudeGeometry in the installed renderer produces only the
+  // side strip here, leaving a see-through gap above every arch.
+  type Point = [number, number, number];
+  const vertices: number[] = [],
+    r = width / 2,
+    front = depth / 2;
+  function quad(a: Point, b: Point, c: Point, d: Point) {
+    vertices.push(...a, ...b, ...c, ...c, ...d, ...a);
+  }
+  const n = 36;
+  const arc = (i: number, z: number): Point => [
+    -r * Math.cos((pi * i) / n),
+    i === n ? 0 : r * Math.sin((pi * i) / n),
+    z,
+  ];
+  for (let i = 0; i < n; i++) {
+    const a = arc(i, front),
+      b = arc(i + 1, front),
+      c = arc(i + 1, -front),
+      d = arc(i, -front);
+    quad(a, b, [b[0], rise, front], [a[0], rise, front]);
+    quad(c, d, [d[0], rise, -front], [c[0], rise, -front]);
+    quad(d, c, b, a);
+  }
+  quad([-r, rise, front], [r, rise, front], [r, rise, -front], [-r, rise, -front]);
+  quad([-r, 0, front], [-r, rise, front], [-r, rise, -front], [-r, 0, -front]);
+  quad([r, 0, -front], [r, rise, -front], [r, rise, front], [r, 0, front]);
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function indiaGate({ box, cyl, add }: Kit, group: T.Group) {

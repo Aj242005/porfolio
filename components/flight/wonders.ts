@@ -1,5 +1,6 @@
 import * as T from "three";
 import { kit, vault } from "./models";
+import { ridge } from "./ridge";
 import { wonders } from "./atlas";
 
 type Parts = ReturnType<typeof kit>;
@@ -172,6 +173,16 @@ function taj(p: Parts, block: Restrict) {
       cyl(chalk, side * k, 14.7, 58, 0.6, 29);
       kiosk(p, side * k, 29, 58, 1.86);
     }
+    for (const front of [-1, 1])
+      for (let j = 0; j < 3; j++) {
+        const y = 9 + j * 6.5,
+          z = 58 + front * 5.22;
+        box(ochre, side * 17, y, z, 6.1, 5.68, 0.16);
+        box(marble, side * 17, y, z + front * 0.12, 5.7, 5.23, 0.18);
+        box(wine, side * 17, y, z + front * 0.24, 5.32, 4.98, 0.15);
+        for (const k of [-1, 0, 1])
+          p.light(side * 17 + k * 1.35, y, z + front * 0.35, 0.91, 3.13, 0.14, 0x512c22);
+      }
     block(side * 17, 58, 18, 11, 36);
   }
   arch(p, 0, 17, 58, 18, 12, 10, wine);
@@ -180,45 +191,46 @@ function taj(p: Parts, block: Restrict) {
   for (let i = -3; i <= 3; i++) kiosk(p, i * 4.6, 29.5, 58, 1.35);
   block(0, 58, 20, 10, 36);
 }
-function wall(p: Parts, block: Restrict) {
-  const { box, cyl, gem } = p;
-  const rock = 0x96836b,
-    cap = 0x536059;
-  // Stepped wall follows a bending ridge. Its centre is a hollow watchtower.
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 32; i++) {
-      const x = side * (18 + i * 3.2),
-        z = 12 * sin(i * 0.21),
-        h = 11 + 21 * (0.5 - 0.5 * cos(i * 0.32)) + i * 0.31;
-      const yaw = -side * 0.65 * cos(i * 0.21);
-      gem(i % 3 ? 0x698949 : 0x81a751, x, -4, z, i < 4 ? 7 : 15, h, 16, i < 4 ? 0 : yaw);
-      box(i % 2 ? 0xa09074 : rock, x, h / 2, z, 4.1, h, 9, yaw);
-      box(sand, x, h, z, 4.25, 0.52, 9.5, yaw);
-      for (const s of [-1, 1]) {
-        box(rock, x, h + 0.55, z + s * 4.18, 4.52, 1.3, 1, yaw);
-        box(0xbdab8a, x, h + 1.68, z + s * 4.18, 1.72, 1.66, 1.3, yaw);
-      }
-      block(x, z, 9, 14, h + 4);
-      if (i === 10 || i === 27) {
-        box(rock, x, h + 3, z, 12, 10, 13);
-        for (let j = -1; j < 2; j++) box(ink, x + j * 3.51, h + 5, z + 6.51, 1.8, 3, 0.16);
-        box(cap, x, h + 8, z, 14, 0.88, 15);
-        for (let j = -2; j <= 2; j++) box(sand, x + j * 2.6, h + 9, z + 6, 1.39, 2, 1.3);
-        block(x, z, 14, 16, h + 12);
-      }
+function wall(p: Parts, block: Restrict, root: T.Group) {
+  const { box, cyl } = p,
+    stone = 0xba8d65,
+    trim = 0xe8bd83,
+    roof = 0x3d5050;
+  ridge(root, p, block);
+  for (const sign of [-1, 1]) {
+    const x = sign * 13.5;
+    box(stone, x, 13, 0, 7, 26, 16);
+    box(0x8a6549, x, 1.1, 0, 7.25, 2.2, 17);
+    box(trim, x, 2.38, 0, 7.29, 0.42, 17.16);
+    for (let j = 0; j < 14; j++) box(0x976d51, x, 3.75 + j * 1.55, 0, 7.02, 0.082, 16.09);
+    box(trim, x, 16.84, 0, 7.22, 0.6, 16.85);
+    for (const face of [-1, 1]) {
+      box(0x73412d, x, 13.62, face * 8.67, 0.3, 1.8, 1.53);
+      cyl(0xcc3d22, x, 11.86, face * 9.31, 0.86, 2.31, 0.96, 10);
+      p.light(x, 11.86, face * 10.08, 0.71, 1.61, 0.19, 0xffb64b);
+      for (const h of [10.67, 13.03]) cyl(roof, x, h, face * 9.31, 0.65, 0.25);
+      cyl(gold, x, 10.17, face * 9.31, 0.14, 0.91);
     }
-    box(rock, side * 13.4, 13, 0, 6.8, 26, 16);
-    for (let j = 0; j < 14; j++) box(0xb9a689, side * 13.5, j * 1.8, 0, 7, 0.26, 16.22);
   }
-  arch(p, 0, 17, 0, 20, 12, 16, rock);
-  for (const s of [-1, 1]) beadArch(p, 0, 17, s * 8.2, 10, sand);
-  box(rock, 0, 27.5, 0, 34, 4, 16);
-  box(cap, 0, 29.5, 0, 36, 1, 18);
-  box(0x876249, 0, 33, 0, 23, 7, 12);
-  for (const sign of [-1, 1])
-    for (let j = -3; j <= 3; j++) box(ink, j * 3, 33, sign * 6.05, 1.71, 3.4, 0.14);
-  for (let i = 0; i < 6; i++) box(cap, 0, 36.5 + i * 0.81, 0, 30 - i * 2, 0.86, 17 - i * 2);
-  for (let j = -6; j <= 6; j++) box(sand, j * 2.65, 30.7, 7.77, 1.38, 1.9, 1.4);
+  arch(p, 0, 17, 0, 20, 12, 16, stone);
+  for (const s of [-1, 1]) beadArch(p, 0, 17, s * 8.2, 10.23, trim);
+  box(stone, 0, 27.5, 0, 34, 4, 16);
+  box(trim, 0, 28.45, 0, 34.78, 0.68, 16.72);
+  box(roof, 0, 29.5, 0, 36, 1, 18);
+  box(0x8d422c, 0, 33, 0, 23, 7, 12);
+  for (const sign of [-1, 1]) {
+    for (let j = -3; j <= 3; j++) {
+      p.light(j * 3, 33, sign * 6.05, 1.84, 3.7, 0.14, ink);
+      box(0x652d26, j * 3, 33, sign * 6.18, 0.13, 3.74, 0.18);
+      box(trim, j * 3, 31.12, sign * 6.15, 2.08, 0.24, 0.47);
+      box(stone, j * 3 + 1.43, 33, sign * 6.12, 0.38, 6.5, 0.37);
+    }
+    for (let j = -6; j <= 6; j++) box(trim, j * 2.65, 30.75, sign * 7.77, 1.38, 1.65, 1.4);
+    for (let j = -1; j <= 1; j++) p.light(sign * 11.53, 33, j * 3, 0.16, 3.7, 1.72);
+  }
+  box(coral, 0, 36, 0, 26, 0.53, 14);
+  for (let i = 0; i < 6; i++) box(roof, 0, 36.5 + i * 0.81, 0, 30 - i * 2, 0.86, 17 - i * 2);
+  box(0x273943, 0, 41, 0, 21.4, 0.65, 1.46);
   cyl(gold, 0, 44, 0, 0.16, 7);
   box(coral, 2.27, 46, 0, 4.6, 2.4, 0.25);
   block(0, 0, 34, 17, 48);
@@ -230,7 +242,11 @@ function rome(p: Parts, block: Restrict) {
   for (const s of [-1, 1]) {
     arch(p, 0, 11, 32 * s, 19, 11, 9, 0xcd8d5b);
     for (const j of [-1, 1]) beadArch(p, 0, 11, s * 32 + j * 4.57, 9.57, chalk);
-    for (const i of [-1, 1]) box(sand, i * 10.9, 11, 32 * s, 3, 22, 9);
+    for (const i of [-1, 1]) {
+      box(sand, i * 10.9, 11, 32 * s, 3, 22, 9);
+      p.light(i * 10.9, 9, 36.73 * s, 1, 1.75, 0.53, 0xf3b15a);
+      for (const y of [8, 10]) box(wine, i * 10.9, y, 36.8 * s, 1.44, 0.33, 0.9);
+    }
     box(ochre, 0, 22, 32 * s, 25, 1.3, 10);
   }
   for (let i = 0; i < 36; i++) {
@@ -337,26 +353,62 @@ function petra(p: Parts, block: Restrict) {
   gem(light, 0, 46, 4, 1.71, 2.35, 1.71);
   block(0, -3, 59, 27, 55);
 }
-function andes({ box, gem, cyl }: Parts, block: Restrict) {
+function andes({ box, gem, add }: Parts, block: Restrict) {
+  // Bands of rock share their edges. Leave a valley between the summit
+  // spurs and register each tier separately so the sky above it stays open.
   for (const side of [-1, 1]) {
-    const x = side * 41,
-      z = -40,
-      h = side > 0 ? 79 : 61;
-    for (let i = 0; i < 7; i++) {
-      const r = 31 - i * 3.43;
-      cyl(
-        i % 2 ? 0x416b50 : 0x547a4b,
-        x + side * i * 0.91,
-        (h * (i + 0.5)) / 7,
-        z,
-        r,
-        h / 7 + 0.6,
-        1 - 3.38 / r,
-        9,
-      );
-      block(x + side * i * 0.91, z, 2 * r, 2 * r, ((i + 1) * h) / 7 + 2);
+    const points: number[] = [],
+      colours: number[] = [];
+    const shade = new T.Color();
+    const h = side > 0 ? 79 : 61;
+    for (let i = 0; i < 9; i++) {
+      const t = i / 9,
+        r = 33 * Math.pow(1 - t, 0.62),
+        x = side * (42 + 6 * t + 3 * sin(5 * t));
+      function pt(j: number, a: number) {
+        const angle = ((j % 16) * pi) / 8;
+        const f = 1 + 0.09 * cos(angle * 3 + side) + 0.077 * sin(angle * 5 + 4 * a);
+        const rad = f * 33 * Math.pow(1 - a, 0.62);
+        return [
+          side * (42 + 6 * a + 3 * sin(5 * a)) + rad * cos(angle),
+          a * h - 1.2 + sin(angle * 3 + side) * sin(pi * a) * 2,
+          -44 + rad * sin(angle) * 0.87 + 7 * a,
+        ];
+      }
+      for (let j = 0; j < 16; j++) {
+        const a = pt(j, t),
+          b = pt(j, t + 1 / 9),
+          c = pt(j + 1, t + 1 / 9),
+          d = pt(j + 1, t);
+        shade
+          .setHex(t > 0.63 && j % 4 ? 0x777d5c : j % 5 ? 0x50794f : 0x7b914c)
+          .multiplyScalar(1 + 0.12 * sin(j * 2.7 + i * 0.7));
+        for (const v of [a, b, c, c, d, a]) {
+          points.push(...v);
+          colours.push(shade.r, shade.g, shade.b);
+        }
+      }
+      block(x, -44 + 7 * t, r * 2.12, r * 1.95, (t + 1 / 9) * h + 2);
     }
-    for (let i = 0; i < 13; i++) gem(0x305f46, x + 16 * cos(i * 2), 9, z + 18 * sin(i * 2), 7, 11, 6);
+    add(
+      "summit" + side,
+      () => {
+        const geo = new T.BufferGeometry();
+        geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+        geo.setAttribute("color", new T.Float32BufferAttribute(colours, 3));
+        geo.computeVertexNormals();
+        return geo;
+      },
+      0xffffff,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+    );
+    for (let j = 0; j < 11; j++)
+      gem(j % 2 ? 0x305c42 : 0x437544, side * (42 + 25 * cos(j * 2)), 7, -40 + 22 * sin(j * 2), 5, 11, 5);
   }
   for (let j = 0; j < 9; j++) {
     const w = 119 - j * 8.8,
@@ -368,16 +420,19 @@ function andes({ box, gem, cyl }: Parts, block: Restrict) {
       box(0xb9b183, -5, 2.78 + j * 2.54 + i * 0.65, d / 2 - i * 0.86, 4.04, 0.68, 1);
   }
   for (let i = 0; i < 18; i++) {
-    const x = (i % 2 ? 1 : -1) * (10 + Math.floor(i / 6) * 9),
-      z = ((i % 6) - 2.5) * 6.3;
-    const h = 23.3 - Math.floor(i / 6) * 5.08;
+    const ring = Math.floor(i / 6),
+      x = (i % 2 ? 1 : -1) * (11 + ring * 9.3),
+      z = (Math.floor((i % 6) / 2) - 1) * 8.75;
+    // Use the exact terrace top. Each doorway opens to a small courtyard.
+    const h = 3.225 + (8 - ring * 2) * 2.54;
+    box(0x8d795c, x, h - 3.18, z, 8.4, 6.38, 8.28);
     for (const sign of [-1, 1]) {
       box(0xab9a7c, x + sign * 3.54, h + 2, z, 0.84, 5, 6);
       box(0x877965, x + sign * 2.53, h + 1.67, z + 2.86, 2.36, 4.36, 0.7);
     }
     box(0x968772, x, h + 1.97, z - 3, 7.7, 4.67, 0.82);
     box(0xb9ad8e, x, h + 4, z + 2.86, 7, 1, 0.81);
-    if (i % 4 === 0)
+    if ((i + 1) % 4 < 2)
       for (const s of [-1, 1]) box(0xa96a39, x + s * 2, h + 5.54, z, 5.17, 0.59, 7.55, 0, -s * 0.51);
     block(x, z, 9, 7, h + 8.7);
   }
@@ -543,6 +598,7 @@ export function buildWonders(scene: T.Scene, restrict: Restrict) {
     rio,
     site: portfolio,
   };
+  const glow = new T.MeshLambertMaterial({ emissive: 0xff9f39, emissiveIntensity: 0 });
   wonders.forEach((s, i) => {
     const root = new T.Group();
     root.position.set(s.x, 0, s.z);
@@ -550,34 +606,60 @@ export function buildWonders(scene: T.Scene, restrict: Restrict) {
     const p = kit();
     const block: Restrict = (x, z, w, d, h) => restrict(x + s.x, z + s.z, w, d, h);
     const lawn = [0x92b855, 0x94ae5b, 0xa9bc65, 0xe6bb80, 0x72a054, 0x7fac49, 0x72a654, 0x91c475][i];
-    p.cyl(lawn, 0, -0.12, 0, 91, 0.32, 1, 54);
-    p.cyl(i === 3 ? sand : 0xf1cf97, 0, 0.06, 0, 66, 0.15, 1, 54);
-    p.cyl(lawn, 0, 0.13, 0, 61, 0.09, 1, 54);
-    if (i !== 3) {
-      p.box(0xf5d19b, 0, 0.19, 0, 10, 0.04, 132);
-      for (let j = 0; j < 54; j++) {
-        const a = (j * pi) / 27,
-          x = 70 * sin(a),
-          z = 70 * cos(a);
-        if (Math.abs(x) < 15 || (i === 1 && Math.abs(z) < 30) || (i === 4 && z < 0)) continue;
-        const size = 3.4 + 0.83 * cos(j * 8);
-        p.cyl(0x8a5633, x, 1.64, z, 0.43, 3, 1, 6);
-        p.gem(
-          j % 6 === 1 ? 0xe9823c : j % 3 ? pine : 0x609438,
-          x,
-          2.4 + size,
-          z,
-          i === 2 ? 1.55 : size,
-          size * 1.34,
-          i === 2 ? 1.55 : size,
-          a,
-        );
-        p.gem(0x86a144, x + 1.7, 1, z + 2, 2, 1, 1.7, a);
-        block(x, z, 4, 4, 3 + size * 2.34);
+    if (s.id === "wall") {
+      // The pass opens into the valley on both sides of the wall.
+      p.box(0xd5b37e, 0, 0.06, 0, 11, 0.2, 164);
+      for (const end of [-1, 1]) {
+        p.cyl(0xd5b37e, 0, 0.05, end * 82, 9, 0.24, 1, 28);
+        for (const side of [-1, 1])
+          for (let j = 0; j < 6; j++) {
+            const x = side * 10.6,
+              z = end * (17 + j * 12.5);
+            p.box(0x79543b, x, 1, z, 0.64, 2, 0.64);
+            p.box(0x493a34, x, 2, z, 1.09, 0.4, 1.09);
+            p.light(x, 2.61, z, 0.93, 1.1, 0.93, 0xf5b564);
+            p.box(0x423a30, x, 3.23, z, 1.5, 0.23, 1.5);
+            p.cyl(0x55483b, x, 3.52, z, 0.74, 0.55, 0.23, 4);
+            block(x, z, 0.95, 0.98, 4.2);
+          }
+      }
+      for (const side of [-1, 1])
+        for (let j = 0; j < 38; j++) {
+          p.box(0xe9cc98, side * 4.79, 0.19, (j - 18.5) * 4, 1.19, 0.16, 3.94);
+        }
+    } else {
+      p.cyl(lawn, 0, -0.12, 0, 91, 0.32, 1, 54);
+      p.cyl(i === 3 ? sand : 0xf1cf97, 0, 0.06, 0, 66, 0.15, 1, 54);
+      p.cyl(lawn, 0, 0.13, 0, 61, 0.09, 1, 54);
+      if (i !== 3) {
+        p.box(0xf5d19b, 0, 0.19, 0, 10, 0.04, 132);
+        for (let j = 0; j < 54; j++) {
+          const a = (j * pi) / 27,
+            x = 70 * sin(a),
+            z = 70 * cos(a);
+          if (Math.abs(x) < 15 || (i === 4 && z < 0)) continue;
+          const size = 3.4 + 0.83 * cos(j * 8);
+          p.cyl(0x8a5633, x, 1.64, z, 0.43, 3, 1, 6);
+          p.gem(
+            j % 6 === 1 ? 0xe9823c : j % 3 ? pine : 0x609438,
+            x,
+            2.4 + size,
+            z,
+            i === 2 ? 1.55 : size,
+            size * 1.34,
+            i === 2 ? 1.55 : size,
+            a,
+          );
+          p.gem(0x86a144, x + 1.7, 1, z + 2, 2, 1, 1.7, a);
+          block(x, z, 4, 4, 3 + size * 2.34);
+        }
       }
     }
     build[s.id](p, block, root);
-    p.finish(root);
+    p.finish(root, glow);
     scene.add(root);
   });
+  return (night: number) => {
+    glow.emissiveIntensity = night * night * 1.25;
+  };
 }

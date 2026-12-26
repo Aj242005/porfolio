@@ -975,7 +975,7 @@
 }
 .air .sky-toolbar {
   position: absolute;
-  right: 2%;
+  right: max(3.3%,env(safe-area-inset-right));
   top: calc(3% + 70px);
   display: grid;
   padding: 0;

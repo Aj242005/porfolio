@@ -3,7 +3,7 @@ import { buildWonders } from "./wonders";
 import { across, along, eiffelPass, portal, radius, wonders } from "./atlas";
 import { kit, monument } from "./models";
 import { destinations } from "./destinations";
-import { streetLife } from "./streetLife";
+import { streetLife, roads, cross } from "./streetLife";
 import { breeze, fields, halfStrip, halfWidth, homeId, separation } from "./navigation";
 
 // A shared asphalt texture keeps grain, expansion seams and tyre rubs in
@@ -180,17 +180,26 @@ export function buildDelhi(scene: T.Scene, compact = false) {
 
   // Central boulevard and the landscaped city grid.
   box(0xb0c578, 0, -0.6, 0, 1600, 1, 1600);
-  const roads = [-222, -128, -36, 36, 128, 222];
-  const cross = [-155, -10, 162];
+  const north = cross[0],
+    south = cross[cross.length - 1],
+    east = roads[roads.length - 1];
   for (const x of roads) {
-    box(0xeac693, x, -0.048, 0, 14, 0.14, 780);
-    box(0x968684, x, 0.025, 0, 10, 0.044, 780);
-    for (let i = -380; i < 380; i += 10) box(0xf6dcaf, x, 0.06, i, 0.22, 0.038, 4);
+    box(0xeac693, x, -0.048, (north + south) / 2, 14, 0.14, south - north + 14);
+    box(0x968684, x, 0.025, (north + south) / 2, 10, 0.044, south - north + 10);
+    for (let z = north + 10; z < south - 8; z += 10) {
+      if (cross.some((v) => Math.abs(v - z) < 8)) continue;
+      box(0xf6dcaf, x, 0.06, z, 0.22, 0.038, 4);
+    }
   }
   for (const z of cross) {
-    box(0xeac693, 0, 0.047, z, 780, 0.05, 14);
-    box(0x968684, 0, 0.081, z, 780, 0.041, 10);
-    for (let i = -380; i < 380; i += 10) box(0xf6dcaf, i, 0.107, z, 4, 0.022, 0.22);
+    // Split the shoulders between junctions so the lanes remain continuous.
+    box(0x968684, 0, 0.081, z, 2 * east + 10, 0.041, 10);
+    for (let j = 0; j < roads.length - 1; j++) {
+      const l = roads[j],
+        r = roads[j + 1];
+      box(0xeac693, (l + r) / 2, -0.048, z, r - l - 14, 0.14, 14);
+      for (let x = l + 10; x < r - 8; x += 10) box(0xf6dcaf, x, 0.118, z, 4, 0.022, 0.22);
+    }
   }
   box(0x9ab65c, 0, 0.008, 82, 61, 0.12, 148);
   box(0xf2ce95, 0, 0.085, 85, 23, 0.065, 145);
@@ -361,9 +370,14 @@ export function buildDelhi(scene: T.Scene, compact = false) {
     scene.add(signMesh);
   }
 
+  // Leave the entire valley clear, including the flanks beyond the park.
+  function valley(x: number, z: number) {
+    return Math.abs(x - 270) < 142 && Math.abs(z + 272) < 65;
+  }
   function reserved(x: number, z: number) {
     return (
       Math.hypot(x, z) > 324 ||
+      valley(x, z) ||
       wonders.some(
         (s) =>
           Math.hypot(x - s.x, z - s.z) < 89 || (Math.abs(x - s.x) < 22 && z > s.z && z < s.z + s.run + 40),
@@ -375,8 +389,8 @@ export function buildDelhi(scene: T.Scene, compact = false) {
       separation({ x, z }, { x: qx, z: qz }) < 27 ||
       Math.hypot(x + 75, z - 125) < 38 ||
       Math.hypot(x - 78, z - 130) < 38 ||
-      roads.some((i) => Math.abs(i - x) < 13) ||
-      cross.some((i) => Math.abs(i - z) < 13)
+      (z > north - 16 && z < south + 16 && roads.some((i) => Math.abs(i - x) < 14)) ||
+      (Math.abs(x) < east + 16 && cross.some((i) => Math.abs(i - z) < 14))
     );
   }
   for (let i = -19; i <= 19; i++)
@@ -433,13 +447,13 @@ export function buildDelhi(scene: T.Scene, compact = false) {
     );
   }
   for (const i of roads)
-    for (let j = -337; j < 340; j += 13) {
+    for (let j = north + 14; j < south - 10; j += 13) {
       if (
         wonders.every((s) => Math.hypot(i - s.x, j - s.z) > 91) &&
         cross.every((v) => Math.abs(j - v) > 10) &&
         !fields.some((f) => Math.abs(i - f.x) < 32 && Math.abs(j - f.z) < 56)
       )
-        tree(i + 8.4, j, 0.77);
+        if (Math.abs(i) > 40 || i < 0 || Math.abs(j - 64) > 48) tree(i + 8.4, j, 0.77);
     }
 
   // A park belt between the eight districts, with the flight paths left clear.
@@ -452,8 +466,7 @@ export function buildDelhi(scene: T.Scene, compact = false) {
       wonders.some(
         (s) => Math.hypot(x - s.x, z - s.z) < 100 || (Math.abs(x - s.x) < 53 && Math.abs(z - s.z) < 199),
       ) ||
-      roads.some((v) => Math.abs(x - v) < 12) ||
-      cross.some((v) => Math.abs(z - v) < 12)
+      valley(x, z)
     )
       continue;
     if (r > 485) {
@@ -465,9 +478,9 @@ export function buildDelhi(scene: T.Scene, compact = false) {
   // Use one shadow pass for the static architectural model.
   finish(scene);
   blocks.finish();
-  buildWonders(scene, restrict);
+  const illuminate = buildWonders(scene, restrict);
   const exhibits = destinations(scene, restrict);
-  const streetsInMotion = streetLife(scene, roads, compact);
+  const streetsInMotion = streetLife(scene, compact);
   function animate(time: number, night: number, weather: number) {
     blocks.material.emissiveIntensity = night * night * 1.22;
     flags.forEach((f, i) => {
@@ -476,6 +489,7 @@ export function buildDelhi(scene: T.Scene, compact = false) {
       f.rotation.z =
         -0.42 + Math.min(0.29, Math.hypot(wind.x, wind.z) * 0.14) + 0.057 * Math.sin(time * 5 + i);
     });
+    illuminate(night);
     exhibits(time);
     streetsInMotion(time, night);
   }
@@ -529,7 +543,7 @@ export function atmosphere(scene: T.Scene) {
         float glow=exp(-abs(dy)*mix(26.,6.,smoothstep(-.05,.04,dy)));
         sky+=aurora*glow*(.62+.21*cos(61.*a+time)+.12*sin(109.*a-time))*mix(vec3(.03,.83,.51),vec3(.32,.16,.91),smoothstep(0.,.23,dy));
       }
-      sky+=vec3(1.,.88,.72)*smoothstep(.9988,.9991,d);
+      sky+=(1.-night)*vec3(1.,.88,.72)*smoothstep(.9988,.9991,d);
       gl_FragColor=vec4(sky,1.);
       #include <colorspace_fragment>
     }`,
@@ -554,7 +568,7 @@ export function atmosphere(scene: T.Scene) {
   const fill = new T.HemisphereLight(0xc4dfff, 0xf8c6a7, 1.36);
   scene.add(light, fill);
   const dayFog = new T.Color(0xffdeb8),
-    duskFog = new T.Color(0x946f86);
+    duskFog = new T.Color(0x706c92);
   const fog = new T.FogExp2(dayFog, 0.00254);
   scene.fog = fog;
   const clouds = new T.InstancedMesh(
@@ -587,9 +601,9 @@ export function atmosphere(scene: T.Scene) {
     sky.material.uniforms.night.value = night;
     sky.material.uniforms.time.value = t;
     sky.material.uniforms.aurora.value = secret ? night : 0;
-    fill.intensity = 1.36 - night * 0.61;
+    fill.intensity = 1.36 - night * 0.32;
     light.color.copy(noon).lerp(sunset, night * 0.7);
-    light.intensity = (2.65 + 0.115 * Math.cos(t * 0.21 + pos.x * 0.012)) * (1 - night * 0.62);
+    light.intensity = (2.65 + 0.115 * Math.cos(t * 0.21 + pos.x * 0.012)) * (1 - night * 0.53);
     fog.color.copy(dayFog).lerp(duskFog, night);
     clouds.rotation.y = t * 0.004;
     clouds.position.x = 8 * Math.sin(t * 0.17);

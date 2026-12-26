@@ -101,6 +101,9 @@ export default function Sky(props: Props) {
   const mapDialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
+    if (props.paused || stopped || map || tiltSettings) api.current?.release();
+  }, [props.paused, stopped, map, tiltSettings]);
+  useEffect(() => {
     if (map) mapDialog.current?.showModal();
     else mapDialog.current?.close();
   }, [map]);
@@ -149,8 +152,16 @@ export default function Sky(props: Props) {
     function key(e: KeyboardEvent) {
       if (current.current.paused || hud.current?.querySelector("dialog[open]") || !api.current || e.repeat)
         return;
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        !hud.current?.classList.contains("live") ||
+        current.current.landing
+      )
+        return;
       if (e.key === "Escape" || e.key.toLowerCase() === "p") setStopped((x) => !x);
-      if (e.key.toLowerCase() === "m" && hud.current?.classList.contains("live")) openAtlas("Airports");
+      if (e.key.toLowerCase() === "m") openAtlas("Airports");
     }
     window.addEventListener("keydown", key);
     return () => {
@@ -166,6 +177,7 @@ export default function Sky(props: Props) {
   }, [flat, props.landing]);
 
   function visit(id: number) {
+    setHint("");
     setMap(false);
     setStopped(false);
     note();
@@ -182,6 +194,7 @@ export default function Sky(props: Props) {
     }
   }
   function start() {
+    setHint("");
     setStopped(false);
     api.current?.player.takeoff();
     note();
@@ -212,9 +225,21 @@ export default function Sky(props: Props) {
     api.current?.explore(index, nearby);
     requestAnimationFrame(() => canvas.current?.focus({ preventScroll: true }));
   }
+  const local = sights[state.nearby];
   const closest = fields[state.close];
   return (
-    <div ref={hud} className={"sky " + mode}>
+    <div
+      ref={hud}
+      className={"sky " + mode}
+      onClick={(e) => {
+        if (
+          e.detail &&
+          (e.target as Element).closest(".sky-toolbar button, .stick button, .bearing button")
+        ) {
+          canvas.current?.focus({ preventScroll: true });
+        }
+      }}
+    >
       <div className="wood" />
       <canvas
         ref={canvas}
@@ -332,14 +357,14 @@ export default function Sky(props: Props) {
               {stopped ? <Play /> : <Pause />}
             </button>
             <button
-              title={props.aurora ? "Aurora sky" : "Evening light"}
+              title={night ? "Switch to daylight" : props.aurora ? "Show the aurora" : "Switch to evening"}
               aria-label="Evening light"
               aria-pressed={night}
               onClick={() => setNight(!night)}
             >
               {night ? <Sun /> : <Moon />}
             </button>
-            {!props.reduced && !parked && !guided && (
+            {!props.reduced && state.phase === "cruise" && !stopped && !guided && (
               <>
                 <button aria-label="Barrel roll" title="Roll (R)" onClick={() => (pilot.roll = true)}>
                   <RotateCw />
@@ -443,6 +468,8 @@ export default function Sky(props: Props) {
                   <X />
                 </button>
               </span>
+            ) : state.turning ? (
+              <span>Turning back toward the airfields</span>
             ) : closest && state.phase === "cruise" ? (
               <span>
                 {closest.title} · {state.over === closest.id ? "Over runway" : "Line up"}
@@ -452,10 +479,12 @@ export default function Sky(props: Props) {
               </span>
             ) : (
               <span className="guidance">
-                {state.turning ? (
-                  "Turning back toward the airfields"
-                ) : state.phase === "takeoff" ? (
+                {state.phase === "takeoff" ? (
                   "Taking off…"
+                ) : local ? (
+                  <>
+                    {local.title} · {local.place}
+                  </>
                 ) : (
                   <>
                     <span className="keyboard-hint">WASD to fly · Q / E to look · Shift to boost</span>

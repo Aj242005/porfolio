@@ -208,16 +208,84 @@ test("a bank or climb inside an arch cannot throw the glider through the roof", 
     }
   }
 });
-test("every wonder can return to the home runway with guidance", () => {
+test("guided arrivals work from the entrance, mid-flight and exit of all 13 sights", () => {
   const city = build(true);
-  for (const [index, s] of wonders.entries()) {
-    let touchdown;
-    const p = new Pilot((id) => (touchdown = id));
-    p.explore(index, true);
-    p.guide(fields.length - 1);
-    for (let tick = 0; tick < 60 * 48 && touchdown === undefined; tick++) {
-      p.step(1 / 60, neutral, (x, z) => city.floor(x, z, p.alt));
-    }
-    assert.equal(touchdown, fields.length - 1, s.title);
+  for (const [i, s] of sights.entries())
+    for (const flyTicks of [0, 85, 190, 290, 480])
+      for (const f of fields) {
+        let touchdown;
+        const p = new Pilot((id) => (touchdown = id));
+        const floor = (x, z) => city.floor(x, z, p.alt);
+        p.explore(i, true);
+        for (let t = 0; t < flyTicks; t++) p.step(1 / 60, neutral, floor);
+        p.guide(f.id);
+        for (let t = 0; t < 60 * 58 && touchdown === undefined; t++) p.step(1 / 60, neutral, floor);
+        assert.equal(touchdown, f.id, s.title + " → " + f.title + " at " + flyTicks);
+      }
+});
+
+test("neither face of the masonry above the arches is missing", () => {
+  const { scene } = build(true);
+  scene.updateMatrixWorld(true);
+  // Inside the curved spandrel, immediately above the shoulder of the opening.
+  for (const [id, dx, dy, dz, depth] of [
+    ["wall", 8.1, 24, 0, 8],
+    ["gate", 5.3, 24, 0, 6],
+    ["taj", 7.5, 24, 58, 5],
+    ["rome", 7.5, 18, 32, 4.5],
+    ["rome", 7.5, 18, -32, 4.5],
+  ]) {
+    const sight = sights.find((s) => s.id === id);
+    const model = scene.getObjectByName(id);
+    for (const side of [-1, 1])
+      for (const face of [-1, 1]) {
+        const pos = new Vector3(sight.x + side * dx, dy, sight.z + dz + face * (depth + 2));
+        const ray = new Raycaster(pos, new Vector3(0, 0, -face), 1.96, 2.04);
+        assert.ok(ray.intersectObject(model, true).length, id + " open masonry on " + face);
+      }
   }
+});
+
+test("fast and glancing passes never teleport onto the top of a monument", () => {
+  const { floor } = build(false);
+  for (const q of passages)
+    for (const speed of [25, 45])
+      for (const offset of [0, 1.1, -1.1])
+        for (const correction of [0, 0.1, -0.1]) {
+          const p = new Pilot(() => {}),
+            side = offset * q.half,
+            start = q.depth + 45;
+          Object.assign(p, {
+            phase: "cruise",
+            x: q.x + q.sin * start + q.cos * side,
+            z: q.z + q.cos * start - q.sin * side,
+            speed,
+            alt: (q.base + q.roof) / 2,
+            heading: Math.atan2(-q.sin, q.cos) + correction,
+          });
+          const input = { ...neutral, boost: speed > 40 };
+          for (let tick = 0; tick < 200; tick++) {
+            const before = p.alt;
+            p.step(1 / 60, input, (x, z) => floor(x, z, p.alt));
+            assert.ok(
+              Math.abs(p.alt - before) <= 0.601,
+              q.id + " abrupt jump from " + before + " to " + p.alt,
+            );
+          }
+        }
+});
+
+test("moving traffic stays on continuous lanes clear of the airstrips and monuments", () => {
+  const { roads, cross, avenue } = require("../.next/flight-tests/flight/streetLife");
+  for (let j = 0; j < roads.length; j += 2)
+    for (const dir of [-1, 1]) {
+      const loop = avenue(roads[j], roads[j + 1], dir);
+      assert.ok(loop.getPoint(0).distanceTo(loop.getPoint(1)) < 0.001);
+      for (let k = 0; k < 800; k++) {
+        const { x, y: z } = loop.getPoint(k / 800);
+        assert.ok(roads.some((v) => Math.abs(v - x) < 4.5) || cross.some((v) => Math.abs(v - z) < 4.5));
+        assert.ok(!fields.some((f) => Math.abs(f.x - x) < 14 && Math.abs(f.z - z) < 46));
+        assert.ok(!wonders.some((s) => Math.hypot(x - s.x, z - s.z) < 91));
+      }
+    }
 });
