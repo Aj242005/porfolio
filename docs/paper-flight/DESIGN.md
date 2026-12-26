@@ -8,7 +8,7 @@ This document covers Akshit Jain’s portfolio at `/`. The previous [terminal de
 
 Swipe the computer sideways or tap the left or right half of its keyboard to browse seven projects. Each has a pixel illustration and a short description on the screen. Tap the monitor or the title beneath it to open the selected project. The chevrons and keyboard arrows also cycle through projects. Enter opens the selection.
 
-The rocket opens LLM Dock directly. The paper plane starts flight mode, where you can explore the Eiffel Tower, the Leaning Tower of Pisa, India Gate, Qutub Minar and the Lotus Temple.
+The rocket opens LLM Dock directly. The paper plane starts flight mode. The original city landmarks are joined by a circuit of eight wonders.
 
 Select the floating network, data cube or oscilloscope to try an experiment. The network computes XOR, the cube groups a sample dataset with K-means, and the oscilloscope lets you fit a line with gradient descent. The ML lab link also opens the experiments. They run locally with fixed sample data and work without WebGL.
 
@@ -31,8 +31,16 @@ Select **Fold & fly** and then **Take off**. Fly straight through India Gate for
 | Look around | Hold Q or E | Right-drag, or drag while parked |
 | Zoom | | Scroll wheel |
 | Loop and roll | L and R | Flight toolbar |
-| Choose a destination | M and tab through the map | Airports or a floating label |
+| Choose a destination | M and tab through the map | Atlas or a floating airport label |
 | Pause | P or Escape | Pause button |
+
+### Eight wonders
+
+The playable world spans one kilometre. Select **8 wonders** at the runway or **Atlas → 8 wonders** during a flight. **Start nearby** lines up a manual approach and **Compass only** sets a bearing from your current position. Fly within 40 metres of the centre of any wonder in manual flight to mark it in the atlas. The radar diamonds turn gold as you visit them. Progress stays in the browser and appears on the flight postcard.
+
+The outer circuit includes the Taj Mahal, Great Wall, Colosseum, Petra, Machu Picchu, Chichén Itzá and Christ the Redeemer. The eighth wonder is this website. Fly through the giant computer screen to see the home runway on the other side.
+
+The garden gate at the Taj Mahal, the watchtower in the Great Wall, the Colosseum’s two arena gates and both arms of Christ the Redeemer all have room for a paper plane. **City sights** offers manual approaches to the original landmarks, including India Gate and the Eiffel Tower. Both axes of the Eiffel Tower are open. Approach the centre of an opening from either direction and hold level. The plane can still climb, descend and bank within the limits of the structure.
 
 ### Phone steering
 
@@ -71,6 +79,6 @@ The glint near the rocket and the Case 07 tab inside the notebook open Operation
 
 ## Development
 
-Use `npm ci` and `npm run dev` locally. Run `npm test` to check both city detail levels, all guided routes, wind, the arch, manual landing, rollout, low passes, compass behaviour, boundaries, phone steering and ML experiments. Use `npm run build` for a production build.
+Use `npm ci` and `npm run dev` locally. Run `npm test` to check both city detail levels, all guided routes, wind, the openings and their rendered wing clearance, manual landing, rollout, low passes, compass behaviour, boundaries, phone steering and ML experiments. Use `npm run build` for a production build.
 
-The catalogue is in `components/stations.ts`. Inside `components/flight`, see `models.ts` for landmarks, `workstation.ts` for the cover, `display.ts` for the screen artwork, `delhi.ts` for the full city, `airspace.ts` for camera and rendering, and `navigation.ts` for the flight model. The original [concept sketches](README.md) predate the project computer and manual runway controls.
+The catalogue is in `components/stations.ts`. Inside `components/flight`, see `atlas.ts` for routes and passage measurements, `wonders.ts` for the outer circuit, `models.ts` for city landmarks, `workstation.ts` for the cover, `display.ts` for the screen artwork, `delhi.ts` for the full city, `airspace.ts` for camera and rendering, and `navigation.ts` for the flight model. The original [concept sketches](README.md) predate the project computer and manual runway controls.

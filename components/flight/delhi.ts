@@ -1,4 +1,6 @@
 import * as T from "three";
+import { buildWonders } from "./wonders";
+import { across, along, eiffelPass, portal, radius, wonders } from "./atlas";
 import { kit, monument } from "./models";
 import { destinations } from "./destinations";
 import { streetLife } from "./streetLife";
@@ -145,16 +147,21 @@ export function buildDelhi(scene: T.Scene, compact = false) {
   const pick = (palette: number[]) => palette[Math.floor(random() * palette.length)];
   const { box, gem, cyl, finish } = kit(true);
   const blocks = streets(scene);
-  const heights = new Float32Array(400 * 400);
+  const origin = Math.ceil((radius + 140) / 2),
+    stride = origin * 2 + 1;
+  const heights = new Float32Array(stride * stride);
   function restrict(x: number, z: number, w: number, d: number, h: number) {
     for (let i = Math.floor((x - w / 2) / 2); i <= Math.ceil((x + w / 2) / 2); i++)
       for (let j = Math.floor((z - d / 2) / 2); j <= Math.ceil((z + d / 2) / 2); j++) {
-        const k = i + 200 + (j + 200) * 400;
+        if (Math.abs(i) > origin || Math.abs(j) > origin) continue;
+        const k = i + origin + (j + origin) * stride;
         heights[k] = Math.max(h, heights[k] || 0);
       }
   }
   function floor(x: number, z: number) {
-    return heights[Math.round(x / 2) + 200 + (Math.round(z / 2) + 200) * 400] || 0;
+    const i = Math.round(x / 2),
+      j = Math.round(z / 2);
+    return Math.abs(i) > origin || Math.abs(j) > origin ? 0 : heights[i + origin + (j + origin) * stride];
   }
   function tree(x: number, z: number, s = 1) {
     const size = s * (0.72 + random() * 0.49);
@@ -173,8 +180,8 @@ export function buildDelhi(scene: T.Scene, compact = false) {
 
   // Central boulevard and the landscaped city grid.
   box(0xb0c578, 0, -0.6, 0, 1600, 1, 1600);
-  const roads = [-292, -238, -128, -36, 36, 128, 238, 292];
-  const cross = [-294, -155, -10, 162, 286];
+  const roads = [-222, -128, -36, 36, 128, 222];
+  const cross = [-155, -10, 162];
   for (const x of roads) {
     box(0xeac693, x, -0.048, 0, 14, 0.14, 780);
     box(0x968684, x, 0.025, 0, 10, 0.044, 780);
@@ -236,7 +243,8 @@ export function buildDelhi(scene: T.Scene, compact = false) {
     for (let k = 0; k < 24; k++) {
       const a = (k * pi) / 12;
       if (k % 6 === 0) box(cream, x + Math.cos(a) * 19, 0.43, z + Math.sin(a) * 19, 23, 0.13, 4, -a);
-      else tree(x + Math.cos(a) * 25, z + Math.sin(a) * 25, 1.1);
+      else if (x > 0 || Math.min(Math.abs(Math.cos(a + 0.29)), Math.abs(Math.sin(a + 0.29))) > 0.35)
+        tree(x + Math.cos(a) * 25, z + Math.sin(a) * 25, 1.1);
     }
   }
 
@@ -355,6 +363,12 @@ export function buildDelhi(scene: T.Scene, compact = false) {
 
   function reserved(x: number, z: number) {
     return (
+      Math.hypot(x, z) > 324 ||
+      wonders.some(
+        (s) =>
+          Math.hypot(x - s.x, z - s.z) < 89 || (Math.abs(x - s.x) < 22 && z > s.z && z < s.z + s.run + 40),
+      ) ||
+      (x > -115 && x < -30 && z > 84 && z < 258) ||
       fields.some((f) => Math.abs(x - f.x) < 37 && Math.abs(z - f.z) < 53) ||
       (Math.abs(x) < 36 && z > -146 && z < 288) ||
       separation({ x, z }, { x: lx, z: lz }) < 47 ||
@@ -406,7 +420,7 @@ export function buildDelhi(scene: T.Scene, compact = false) {
     }
   for (let i = 0; i < 650; i++) {
     const a = i * 2.4,
-      r = 394 + random() * 210,
+      r = radius + 95 + random() * 163,
       h = 9 + random() * 37;
     blocks.house(
       pick([0xcfa681, 0xb48e72, 0xc77a64, 0xfac68d]),
@@ -421,15 +435,37 @@ export function buildDelhi(scene: T.Scene, compact = false) {
   for (const i of roads)
     for (let j = -337; j < 340; j += 13) {
       if (
+        wonders.every((s) => Math.hypot(i - s.x, j - s.z) > 91) &&
         cross.every((v) => Math.abs(j - v) > 10) &&
         !fields.some((f) => Math.abs(i - f.x) < 32 && Math.abs(j - f.z) < 56)
       )
         tree(i + 8.4, j, 0.77);
     }
 
+  // A park belt between the eight districts, with the flight paths left clear.
+  for (let i = 0; i < 680; i++) {
+    const a = i * 2.4,
+      r = 312 + random() * 237,
+      x = r * Math.cos(a),
+      z = r * Math.sin(a);
+    if (
+      wonders.some(
+        (s) => Math.hypot(x - s.x, z - s.z) < 100 || (Math.abs(x - s.x) < 53 && Math.abs(z - s.z) < 199),
+      ) ||
+      roads.some((v) => Math.abs(x - v) < 12) ||
+      cross.some((v) => Math.abs(z - v) < 12)
+    )
+      continue;
+    if (r > 485) {
+      const h = random() * 31 + 8;
+      gem(pick([0x739c48, 0x629055, 0x91ae5d]), x, -5, z, 36, h, 39, a);
+      restrict(x, z, 53, 54, h - 3);
+    } else tree(x, z, 0.93 + random() * 0.65);
+  }
   // Use one shadow pass for the static architectural model.
   finish(scene);
   blocks.finish();
+  buildWonders(scene, restrict);
   const exhibits = destinations(scene, restrict);
   const streetsInMotion = streetLife(scene, roads, compact);
   function animate(time: number, night: number, weather: number) {
@@ -446,11 +482,13 @@ export function buildDelhi(scene: T.Scene, compact = false) {
   return {
     animate,
     floor: (x: number, z: number, alt: number) => {
-      if (Math.abs(z - gz) < 10 && Math.abs(x) < 9 && alt > 15) return 40;
-      const paris = Math.hypot(x + 75, z - 125);
-      if (paris < 7) return 98;
-      if (paris < 16) return 42;
-      if (paris < 25) return 22;
+      const gap = portal(x, z, alt);
+      if (gap) return gap.base;
+      if (Math.abs(z - gz) < 8 && Math.abs(x) < 16) return 40;
+      const edge = Math.max(Math.abs(across(eiffelPass, x, z)), Math.abs(along(eiffelPass, x, z)));
+      if (edge < 7) return 98;
+      if (edge < 13) return 42;
+      if (edge < 19) return 22;
       return floor(x, z);
     },
   };
@@ -500,10 +538,17 @@ export function atmosphere(scene: T.Scene) {
   sky.renderOrder = -2;
   scene.add(sky);
   const light = new T.DirectionalLight(0xffe1b8, 2.72);
-  light.position.set(310, 300, 119);
+  light.position.set(515, 500, 199);
   light.castShadow = true;
   light.shadow.mapSize.set(2048, 2048);
-  Object.assign(light.shadow.camera, { left: -365, right: 365, bottom: -365, top: 365, near: 1, far: 920 });
+  Object.assign(light.shadow.camera, {
+    left: -555,
+    right: 555,
+    bottom: -555,
+    top: 555,
+    near: 1,
+    far: 1450,
+  });
   light.shadow.bias = -0.00035;
   light.shadow.normalBias = 0.27;
   const fill = new T.HemisphereLight(0xc4dfff, 0xf8c6a7, 1.36);

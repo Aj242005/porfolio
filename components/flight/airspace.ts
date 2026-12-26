@@ -1,4 +1,5 @@
 import * as T from "three";
+import { along, mapPct, portal, sights, wonders, visitDistance } from "./atlas";
 import { Pilot, fields, clamp, homeId, separation, smoothStep, type FlightState } from "./navigation";
 import { buildDelhi, atmosphere } from "./delhi";
 import { plane } from "./world";
@@ -27,6 +28,8 @@ export interface Tower {
   ready: () => void;
   end: () => void;
   gate: () => void;
+  discover: (index: number) => void;
+  collected: number[];
   failure: () => void;
 }
 
@@ -71,6 +74,7 @@ export function fly(
       arrivalTime = 0;
     }
   });
+  const found = new Set(tower.collected);
   const wind = windSound();
   const rig = new T.Group(),
     craft = plane(marks);
@@ -114,7 +118,11 @@ export function fly(
       Math.min(pixelRatio, Math.sqrt((software ? 545000 : compact ? 1270000 : 3300000) / (w * h))),
     );
     gl.setSize(w, h, false);
-    camera.aspect = w / h;
+    // Keep the glider's tail above the touch row and route prompt, including
+    // phones in landscape. Shift the projection without pitching the aircraft.
+    const touch = w <= 760 || matchMedia("(pointer: coarse)").matches;
+    const bottomRoom = touch ? Math.max(0, w > h ? 114 - h * 0.2 : Math.min(42, 170 - h * 0.212)) : 0;
+    camera.setViewOffset(w, h, 0, bottomRoom, w, h);
     camera.fov = w / h < 1 ? 67 : 53;
     camera.updateProjectionMatrix();
   }
@@ -139,6 +147,7 @@ export function fly(
     cameraRoll = 0,
     lens = 0,
     showcase = 0,
+    scenic = 0,
     last = performance.now(),
     frame = 0,
     acc = 0,
@@ -200,10 +209,14 @@ export function fly(
       labels.forEach((label) => (label.hidden = true));
       return;
     }
-    arrow.style.left = 50 + player.x / 6.8 + "%";
-    arrow.style.top = 50 + player.z / 6.8 + "%";
+    arrow.style.left = mapPct(player.x);
+    arrow.style.top = mapPct(player.z);
     arrow.style.transform = "translate(-50%,-50%) rotate(" + (player.heading - Math.PI / 4) + "rad)";
     const candidates: HTMLElement[] = [];
+    if (player.sight >= 0 || scenic >= 0.1 || portal(player.x, player.z, player.alt, 18)) {
+      labels.forEach((label) => (label.hidden = true));
+      return;
+    }
     const order = fields.map((f) => ({ f, d: separation(f, player) })).sort((a, b) => a.d - b.d);
     for (const { f, d } of order) {
       const label = labels[f.id];
@@ -357,8 +370,7 @@ export function fly(
       if (
         !discovery &&
         (before - 80) * (player.z - 80) <= 0 &&
-        Math.abs(player.x) < 6.7 &&
-        player.alt < 16 &&
+        portal(player.x, player.z, player.alt)?.id === "gate" &&
         player.phase === "cruise"
       ) {
         discovery = true;
@@ -368,6 +380,22 @@ export function fly(
       }
     }
     const ground = player.phase === "parked";
+    if (player.phase === "cruise") {
+      // A flyby counts from any direction, even without an active pin.
+      wonders.forEach((s, i) => {
+        if (!found.has(i) && separation(player, s) <= visitDistance) {
+          found.add(i);
+          tower.discover(i);
+          tower.hint(
+            found.size === wonders.length
+              ? "All eight wonders found!"
+              : s.title + " · " + found.size + " of 8 wonders",
+          );
+        }
+      });
+      const pin = sights[player.sight];
+      if (pin && separation(player, pin) < 26) player.sight = -1;
+    }
     settle = controls.reduced ? 1 : Math.min(1, settle + dt * 0.83);
     if (arrival >= 0) {
       if (!ground) arrival = -1;
@@ -390,7 +418,9 @@ export function fly(
     lens += (stretch - lens) * respond(3.5);
     const exhibit = ground && player.parked !== homeId && !controls.reduced;
     showcase += (Number(exhibit) - showcase) * respond(5);
-    const fov = (w / h < 1 ? 67 : 53) + lens * 6 + showcase * 15;
+    const nearSight = player.sight >= 0 && separation(player, sights[player.sight]) < 200;
+    scenic += (Number(nearSight) - scenic) * respond(2.4);
+    const fov = (w / h < 1 ? 67 : 53) + lens * 6 + showcase * 15 + scenic * 11;
     if (Math.abs(fov - camera.fov) > 0.015) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -402,10 +432,10 @@ export function fly(
     gaze += (glance - gaze) * (controls.reduced ? 1 : 1 - Math.exp(-dt * 6));
     zoom += (zoomTarget - zoom) * (1 - Math.exp(-dt * 7));
     // Keep the camera on the near side of the arch when the pilot looks around.
-    const tunnel =
-      player.alt < 20 && Math.abs(player.x) < 10
-        ? smoothStep(clamp((Math.abs(player.z - 80) - 14) / 20, 0, 1))
-        : 1;
+    const gap = portal(player.x, player.z, player.alt, 35);
+    const tunnel = gap
+      ? smoothStep(clamp((Math.abs(along(gap, player.x, player.z)) - gap.depth - 13) / 22, 0, 1))
+      : 1;
     const reveal = 1 - smoothStep(settle);
     const crosswind =
       (player.driftX * Math.cos(player.heading) + player.driftZ * Math.sin(player.heading)) /
@@ -449,7 +479,7 @@ export function fly(
     let back = distance + rise * 1.45 + lens * 1.24 + 12 * reveal;
     back = Math.min(back, 11 + tunnel * 14);
     let viewHeight = targetY + (4.02 + rise * 2.12 - cameraPitch * 3.4) * zoom + 12 * reveal;
-    if (tunnel < 1) viewHeight = Math.min(viewHeight, 21 + 20 * tunnel);
+    if (gap) viewHeight = Math.min(viewHeight, gap.roof + 0.8 + 20 * tunnel);
     // Probe the whole sightline, so a tower cannot slip between camera and plane.
     for (let d = 1; d < back; d += 1) {
       const obstruction = city.floor(player.x - vx * d, player.z - vz * d, player.alt);
@@ -464,7 +494,7 @@ export function fly(
     const forward = 8 * zoom;
     look.set(
       player.x + vx * forward,
-      targetY + (0.71 - rise * 2.0 + cameraPitch * 1.8) * zoom + showcase * 2.92,
+      targetY + (0.71 - rise * 2.0 + cameraPitch * 1.8) * zoom + showcase * 2.92 + scenic * 3.4,
       player.z + vz * forward,
     );
     camera.lookAt(look);
@@ -484,6 +514,18 @@ export function fly(
   return {
     player,
     release,
+    explore(index: number, nearby: boolean) {
+      release();
+      player.explore(index, nearby);
+      if (nearby) {
+        zoom = zoomTarget = 1;
+        gaze = headingLag = cameraPitch = cameraRoll = roll = showcase = lens = 0;
+        settle = scenic = 1;
+        previousHeading = player.heading;
+        arrival = -1;
+      }
+      tower.publish(player.read());
+    },
     dispose() {
       cancelAnimationFrame(frame);
       observer.disconnect();

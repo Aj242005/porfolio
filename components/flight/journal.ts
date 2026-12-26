@@ -38,7 +38,7 @@ export function postcard(
   trip: number[],
   mark: Mark,
   download = false,
-  discoveries = { unlocked: false, gate: false },
+  discoveries = { unlocked: false, gate: false, wonders: [] as number[] },
 ) {
   const c = canvas.getContext("2d")!;
   canvas.width = download ? 1640 : 800;
@@ -115,6 +115,17 @@ export function postcard(
     c.restore();
   });
   drawMark(c, mark, 310, 8, 230, 145);
+  if (discoveries.wonders.length) {
+    c.save();
+    c.translate(668, 55);
+    c.rotate(0.09);
+    c.strokeStyle = c.fillStyle = "#207569";
+    c.strokeRect(-96, -21, 192, 42);
+    c.textAlign = "center";
+    c.font = "bold 20px Georgia";
+    c.fillText(discoveries.wonders.length + " / 8 WONDERS", 0, 7);
+    c.restore();
+  }
   const badges = [
     discoveries.unlocked ? "FIREFLY • 07" : "",
     discoveries.gate ? "INDIA GATE" : "",

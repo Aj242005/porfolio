@@ -41,7 +41,12 @@ export default function Portfolio() {
   const [land, setLand] = useState(false);
   const [ready, setReady] = useState(false);
 
-  const [secrets, setSecrets] = useState({ progress: 0, unlocked: false, gate: false });
+  const [secrets, setSecrets] = useState({
+    progress: 0,
+    unlocked: false,
+    gate: false,
+    wonders: [] as number[],
+  });
   const [loaded, setLoaded] = useState(false);
   const [departing, setDeparting] = useState(false);
   useEffect(() => {
@@ -51,6 +56,13 @@ export default function Portfolio() {
         progress: [0, 1, 2, 3].includes(s.progress) ? s.progress : 0,
         unlocked: s.unlocked === true,
         gate: s.gate === true,
+        wonders: Array.from(
+          new Set<number>(
+            Array.isArray(s.wonders)
+              ? s.wonders.filter((id: number) => Number.isInteger(id) && id >= 0 && id < 8)
+              : [],
+          ),
+        ),
       });
     } catch {
       /* Private mode still supports play for this visit. */
@@ -201,7 +213,7 @@ export default function Portfolio() {
             </h1>
             <p>AI &amp; Machine Learning Engineer</p>
             <p className="route-intro">
-              Tap the monitor to explore a project, or fly a paper plane to its runway.
+              Explore my projects on screen or fly to seven wonders. This site is the eighth.
             </p>
             <div className="actions">
               <button className="fold-launch" onClick={launch}>
@@ -236,6 +248,10 @@ export default function Portfolio() {
       {flying && (
         <Sky
           aurora={secrets.unlocked}
+          collected={secrets.wonders}
+          onDiscover={(id) =>
+            setSecrets((s) => (s.wonders.includes(id) ? s : { ...s, wonders: [...s.wonders, id] }))
+          }
           onGate={() => setSecrets((s) => ({ ...s, gate: true }))}
           mark={mark}
           reduced={reduced}

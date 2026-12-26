@@ -174,7 +174,7 @@ export function monument(parent: T.Object3D, name: Landmark, x: number, z: numbe
 }
 
 // Extrude the stone above a semicircular opening, leaving the passage hollow.
-function vault(width: number, rise: number, depth: number) {
+export function vault(width: number, rise: number, depth: number) {
   const path = new T.Shape();
   const r = width / 2;
   path.moveTo(-r, 0);

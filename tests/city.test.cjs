@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { Scene } = require("three");
+const { Scene, Raycaster, Vector3 } = require("three");
 const { buildDelhi } = require("../.next/flight-tests/flight/delhi");
 const { fields, Pilot, breeze } = require("../.next/flight-tests/flight/navigation");
 const neutral = { turn: 0, climb: 0, boost: false, slow: false };
@@ -31,7 +31,7 @@ function build(compact) {
     scene.traverse((o) => {
       if (o.isInstancedMesh) assert.ok(o.count <= o.instanceMatrix.count, "instance budget exceeded");
     });
-    return city;
+    return { ...city, scene };
   } finally {
     delete global.document;
   }
@@ -79,3 +79,145 @@ for (const compact of [true, false]) {
     }
   });
 }
+
+const {
+  radius,
+  sights,
+  wonders,
+  approach,
+  passages,
+  portal,
+  along,
+  across,
+  mapPct,
+} = require("../.next/flight-tests/flight/atlas");
+test("the larger atlas is navigable, and compass pins don't move the plane", () => {
+  assert.ok(radius >= 312 * 1.5);
+  assert.equal(mapPct(radius), "95%");
+  assert.equal(mapPct(-radius), "5%");
+  assert.equal(wonders.length, 8);
+  assert.equal(wonders[7].id, "site");
+  const city = build(true);
+  for (const [i, s] of sights.entries()) {
+    const p = new Pilot(() => {});
+    const origin = p.read();
+    p.explore(i);
+    assert.equal(p.read().sight, i);
+    assert.equal(p.phase, origin.phase);
+    assert.equal(p.speed, origin.speed);
+    p.guide(0);
+    assert.equal(p.read().sight, -1);
+    p.explore(i, true);
+    const { x, z, alt } = approach(s);
+    assert.ok(Math.hypot(x, z) < radius);
+    assert.ok(city.floor(x, z, alt) < alt, s.title + " starts inside scenery");
+    let distance = Infinity;
+    const visited = new Set();
+    for (let tick = 0; tick < 60 * 8; tick++) {
+      distance = Math.min(distance, Math.hypot(p.x - s.x, p.z - s.z));
+      const passage = portal(p.x, p.z, p.alt);
+      if (passage && Math.abs(along(passage, p.x, p.z)) < 0.5) visited.add(passage);
+      p.step(1 / 60, neutral, (x, z) => city.floor(x, z, p.alt));
+    }
+    assert.ok(distance < 26, s.title + " missed");
+    const count = s.id === "rome" ? 2 : passages.some((q) => q.id === s.id) ? 1 : 0;
+    assert.ok(visited.size >= count, s.title + " should fly through " + count + " openings");
+  }
+});
+test("every opening supports level flight from either side with headroom and solid walls", () => {
+  const city = build(false);
+  for (const q of passages)
+    for (const direction of [-1, 1]) {
+      const start = (q.depth + 7) * direction,
+        alt = (q.roof + q.base) / 2;
+      const p = new Pilot(() => {});
+      Object.assign(p, {
+        x: q.x + q.sin * start,
+        z: q.z + q.cos * start,
+        alt,
+        speed: 23,
+        heading: Math.atan2(-q.sin * direction, q.cos * direction),
+        phase: "cruise",
+      });
+      assert.ok(city.floor(q.x, q.z, q.roof + 1) > q.roof, q.id + " ceiling");
+      const edge = q.half + 3.5;
+      if (q.id !== "paris")
+        assert.ok(city.floor(q.x + edge * q.cos, q.z - edge * q.sin, alt) > alt, q.id + " pier");
+      let passed = false;
+      for (let t = 0; t < 250; t++) {
+        p.step(1 / 60, neutral, (x, z) => city.floor(x, z, p.alt));
+        const plane = along(q, p.x, p.z) * direction;
+        if (plane < -q.depth) {
+          passed = true;
+          break;
+        }
+        if (plane <= q.depth) {
+          assert.ok(Math.abs(across(q, p.x, p.z)) < 0.1);
+          assert.ok(
+            Math.abs(p.alt - alt) < 0.1,
+            q.id + " lifted to " + p.alt + " instead of " + alt + " from " + direction,
+          );
+        }
+      }
+      assert.ok(passed, q.id + " blocked");
+    }
+});
+
+test("the rendered geometry leaves space for both wings on the marked flight lines", () => {
+  const { scene } = build(true);
+  scene.updateMatrixWorld(true);
+  const ray = new Raycaster();
+  for (const q of passages) {
+    for (const side of [-q.half - 2.5, -2.5, 0, 2.5, q.half + 2.5])
+      for (const height of [q.base + 0.3, (q.base + q.roof) / 2, q.roof]) {
+        const origin = new Vector3(
+          q.x + q.sin * q.depth + side * q.cos,
+          height,
+          q.z + q.cos * q.depth - side * q.sin,
+        );
+        ray.set(origin, new Vector3(-q.sin, 0, -q.cos));
+        ray.far = q.depth * 2;
+        const collisions = ray.intersectObjects(scene.children, true);
+        assert.ok(!collisions.length, [q.id, side, height, JSON.stringify(collisions[0]?.point)].join(" "));
+      }
+  }
+});
+
+test("a bank or climb inside an arch cannot throw the glider through the roof", () => {
+  const city = build(false);
+  for (const q of passages) {
+    const p = new Pilot(() => {});
+    const side = q.half - 0.12,
+      start = q.depth - 1;
+    Object.assign(p, {
+      x: q.x + q.sin * start + q.cos * side,
+      z: q.z + q.cos * start - q.sin * side,
+      heading: Math.atan2(-q.sin, q.cos) + 0.23,
+      speed: 21,
+      alt: q.roof - 0.08,
+      phase: "cruise",
+    });
+    assert.equal(
+      p.loop((x, z) => city.floor(x, z, p.alt)),
+      false,
+    );
+    for (let tick = 0; tick < 18; tick++) {
+      p.step(1 / 60, { ...neutral, climb: 1 }, (x, z) => city.floor(x, z, p.alt));
+      assert.ok(p.alt <= q.roof && p.alt >= q.base, q.id + " broke vertical clearance");
+      assert.ok(Math.abs(across(q, p.x, p.z)) <= q.half + 0.001, q.id + " clipped a pier");
+    }
+  }
+});
+test("every wonder can return to the home runway with guidance", () => {
+  const city = build(true);
+  for (const [index, s] of wonders.entries()) {
+    let touchdown;
+    const p = new Pilot((id) => (touchdown = id));
+    p.explore(index, true);
+    p.guide(fields.length - 1);
+    for (let tick = 0; tick < 60 * 48 && touchdown === undefined; tick++) {
+      p.step(1 / 60, neutral, (x, z) => city.floor(x, z, p.alt));
+    }
+    assert.equal(touchdown, fields.length - 1, s.title);
+  }
+});

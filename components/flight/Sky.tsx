@@ -27,11 +27,15 @@ import type { Controls, fly } from "./airspace";
 import { fields, homeId, Pilot, type FlightState } from "./navigation";
 import type { Mark } from "./journal";
 import Tilt from "./Tilt";
+import Landmark from "./Landmark";
+import { mapPct as pct, sights, wonders, visitDistance } from "./atlas";
 import { note } from "./audio";
 
 interface Props {
   aurora: boolean;
   onGate: () => void;
+  collected: number[];
+  onDiscover: (index: number) => void;
   mark: Mark;
   reduced: boolean;
   paused: boolean;
@@ -43,7 +47,7 @@ interface Props {
   onReturn: () => void;
   onExit: () => void;
 }
-const pct = (p: number) => 50 + p / 6.8 + "%";
+const sections = ["Airports", "8 wonders", "City sights"] as const;
 
 export default function Sky(props: Props) {
   const [state, setState] = useState<FlightState>(() => new Pilot(() => {}).read());
@@ -52,6 +56,12 @@ export default function Sky(props: Props) {
     [night, setNight] = useState(props.aurora);
   const [tiltSettings, setTiltSettings] = useState(false);
   const [map, setMap] = useState(false);
+  const [section, setSection] = useState<(typeof sections)[number]>("Airports");
+  const [nearby, setNearby] = useState(true);
+  function openAtlas(tab: (typeof sections)[number]) {
+    setSection(tab);
+    setMap(true);
+  }
   const [hint, setHint] = useState("");
   const [assist, setAssist] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null),
@@ -94,6 +104,9 @@ export default function Sky(props: Props) {
     if (map) mapDialog.current?.showModal();
     else mapDialog.current?.close();
   }, [map]);
+  useEffect(() => {
+    if (mapDialog.current) mapDialog.current.scrollTop = 0;
+  }, [section, map]);
 
   useEffect(() => {
     let disposed = false;
@@ -116,6 +129,8 @@ export default function Sky(props: Props) {
               ? prev
               : s,
           ),
+        collected: current.current.collected,
+        discover: (id) => current.current.onDiscover(id),
         gate: () => current.current.onGate(),
         land: (id) => current.current.onOpen(id),
         hint(text) {
@@ -135,7 +150,7 @@ export default function Sky(props: Props) {
       if (current.current.paused || hud.current?.querySelector("dialog[open]") || !api.current || e.repeat)
         return;
       if (e.key === "Escape" || e.key.toLowerCase() === "p") setStopped((x) => !x);
-      if (e.key.toLowerCase() === "m") setMap(true);
+      if (e.key.toLowerCase() === "m" && hud.current?.classList.contains("live")) openAtlas("Airports");
     }
     window.addEventListener("keydown", key);
     return () => {
@@ -187,7 +202,16 @@ export default function Sky(props: Props) {
     };
   }
   const destination = fields[state.target];
-  const waypoint = fields[state.waypoint];
+  const sight = state.sight >= 0 ? sights[state.sight] : undefined;
+  const waypoint = sight ?? fields[state.waypoint];
+  function explore(index: number) {
+    if (state.phase === "landing") return;
+    setHint("");
+    setMap(false);
+    setStopped(false);
+    api.current?.explore(index, nearby);
+    requestAnimationFrame(() => canvas.current?.focus({ preventScroll: true }));
+  }
   const closest = fields[state.close];
   return (
     <div ref={hud} className={"sky " + mode}>
@@ -228,9 +252,9 @@ export default function Sky(props: Props) {
           {f.title} <small />
         </button>
       ))}
-      <button className="cream exit" onClick={props.onExit}>
+      <button aria-label="Back to desk" title="Back to desk" className="cream exit" onClick={props.onExit}>
         <House />
-        Home
+        <span>Desk</span>
       </button>
       {(mode === "loading" || mode === "folding") && (
         <div role="status" className="loading cream">
@@ -255,8 +279,25 @@ export default function Sky(props: Props) {
       {isLive && (
         <>
           <div className="radar-stack">
-            <button className="radar" onClick={() => setMap(true)} aria-label="Open airport map">
+            <button
+              className="radar"
+              onClick={() => openAtlas("Airports")}
+              aria-label="Open flight atlas"
+              title="Flight atlas (M)"
+            >
               <span className="radar-face">
+                {wonders.map((s, i) => (
+                  <b
+                    key={s.id}
+                    className={
+                      (props.collected.includes(i) ? "seen " : "") + (i === state.sight ? "planned" : "")
+                    }
+                    style={{ left: pct(s.x), top: pct(s.z) }}
+                  />
+                ))}
+                {sight && state.sight >= wonders.length && (
+                  <b className="planned" style={{ left: pct(sight.x), top: pct(sight.z) }} />
+                )}
                 {fields.map((f) => (
                   <i
                     key={f.id}
@@ -272,7 +313,7 @@ export default function Sky(props: Props) {
                 <Navigation data-aircraft />
               </span>
               <span>
-                <MapIcon /> Airports
+                <MapIcon /> Atlas
               </span>
             </button>
             <Tilt axes={pilot.tilt} open={tiltSettings} show={setTiltSettings} />
@@ -369,9 +410,8 @@ export default function Sky(props: Props) {
                   <PlaneTakeoff />
                   Take off
                 </button>
-                <button className="cream" onClick={() => setMap(true)}>
-                  <MapIcon />
-                  Flight map
+                <button className="cream" onClick={() => openAtlas("8 wonders")}>
+                  <MapIcon />8 wonders
                 </button>
               </>
             ) : state.phase === "landing" ? (
@@ -396,7 +436,9 @@ export default function Sky(props: Props) {
             ) : waypoint && waypoint !== closest ? (
               <span className="bearing">
                 <ArrowUp style={{ transform: "rotate(" + state.bearing + "deg)" }} />
-                {waypoint.title} · {state.distance} m
+                <span>
+                  {waypoint.title} · {state.distance} m{sight && <small>{sight.tip}</small>}
+                </span>
                 <button aria-label="Clear destination" onClick={() => api.current?.player.cancel()}>
                   <X />
                 </button>
@@ -423,15 +465,21 @@ export default function Sky(props: Props) {
               </span>
             )}
           </div>
-          <button className="cream return" onClick={props.onReturn}>
+          <button
+            aria-label="Fly home"
+            title="Fly home and make a postcard"
+            className="cream return"
+            onClick={props.onReturn}
+          >
             <Send />
-            Fly home
+            <span>Fly home</span>
           </button>
         </>
       )}
       <dialog
         ref={mapDialog}
         className="route-book"
+        aria-labelledby="flight-atlas"
         onCancel={(e) => {
           e.preventDefault();
           setMap(false);
@@ -444,40 +492,99 @@ export default function Sky(props: Props) {
           <button className="close-page" aria-label="Close map" onClick={() => setMap(false)}>
             <X />
           </button>
-          <h2>
-            World airfields<span>.</span>
-          </h2>
-          <div className="autopilot" role="group" aria-label="Navigation mode">
-            <button aria-pressed={!assist} onClick={() => setAssist(false)}>
-              Fly myself
-            </button>
-            <button aria-pressed={assist} onClick={() => setAssist(true)}>
-              Guided landing
-            </button>
-          </div>
-          <p>
-            {assist
-              ? "Choose an airfield for autopilot. Steer, climb or brake to take over."
-              : "Choose a runway to point the compass toward it. You fly and land."}
-          </p>
-          <div className="runways">
-            {fields.map((f) => (
-              <button key={f.id} onClick={() => visit(f.id)}>
-                <b>{f.id === homeId ? "H" : "0" + (f.id + 1)}</b>
-                {f.title}
-                {props.visited.includes(f.id) ? <Check /> : <PlaneLanding />}
+          <header className="atlas-title">
+            <h2 id="flight-atlas">
+              Flight atlas<span>.</span>
+            </h2>
+            <span aria-live="polite">{props.collected.length} / 8 wonders</span>
+          </header>
+          <nav className="atlas-tabs" aria-label="Destinations">
+            {sections.map((name) => (
+              <button key={name} aria-pressed={section === name} onClick={() => setSection(name)}>
+                {name}
               </button>
             ))}
-          </div>
-          <p className="flying-tips">
-            Land manually by descending until the plane touches any part of the runway. Drag vertically for
-            altitude and sideways to turn.{" "}
-            <span className="touch-hint">Hold ↓ to descend, ⏸ to brake or ⚡ to boost.</span>
-            <span className="keyboard-hint">
-              Use WASD or arrows to fly. Hold Space to brake or Shift to boost. Look around with Q and E or
-              drag with the right mouse button. Scroll to zoom.
-            </span>
-          </p>
+          </nav>
+          {section === "Airports" ? (
+            <>
+              <div className="autopilot" role="group" aria-label="Navigation mode">
+                <button aria-pressed={!assist} onClick={() => setAssist(false)}>
+                  Fly myself
+                </button>
+                <button aria-pressed={assist} onClick={() => setAssist(true)}>
+                  Guided landing
+                </button>
+              </div>
+              <p>
+                {assist
+                  ? "Choose an airfield for autopilot. Steer, climb or brake to take over."
+                  : "Choose a runway to point the compass toward it. You fly and land."}
+              </p>
+              <div className="runways">
+                {fields.map((f) => (
+                  <button key={f.id} onClick={() => visit(f.id)}>
+                    <b>{f.id === homeId ? "H" : "0" + (f.id + 1)}</b>
+                    {f.title}
+                    {props.visited.includes(f.id) ? <Check /> : <PlaneLanding />}
+                  </button>
+                ))}
+              </div>
+              <p className="flying-tips">
+                Land manually by descending until the plane touches any part of the runway. Drag vertically
+                for altitude and sideways to turn.{" "}
+                <span className="touch-hint">Hold ↓ to descend, ⏸ to brake or ⚡ to boost.</span>
+                <span className="keyboard-hint">
+                  Use WASD or arrows to fly. Hold Space to brake or Shift to boost. Look around with Q and E
+                  or drag with the right mouse button. Scroll to zoom.
+                </span>
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="autopilot" role="group" aria-label="How to explore">
+                <button aria-pressed={nearby} onClick={() => setNearby(true)}>
+                  Start nearby
+                </button>
+                <button aria-pressed={!nearby} onClick={() => setNearby(false)}>
+                  Compass only
+                </button>
+              </div>
+              <p>
+                {nearby
+                  ? "Pick a landmark to start on its approach."
+                  : "Choose a sight to pin it on your compass. Keep flying from here."}{" "}
+                {section === "8 wonders" &&
+                  (props.collected.length === 8
+                    ? "You found all eight!"
+                    : "Fly within " + visitDistance + " m to collect each wonder.")}
+              </p>
+              <div className="sight-list">
+                {sights.map((s, i) => {
+                  if ((section === "8 wonders") !== i < wonders.length) return null;
+                  const found = props.collected.includes(i);
+                  return (
+                    <button
+                      key={s.id}
+                      data-sight={s.id}
+                      className={found ? "found" : ""}
+                      onClick={() => explore(i)}
+                      title={s.tip}
+                    >
+                      <Landmark id={s.id} />
+                      <span>
+                        {s.title}
+                        <small>
+                          {i < wonders.length ? "0" + (i + 1) + " · " : ""}
+                          {s.place}
+                        </small>
+                      </span>
+                      {found ? <Check aria-label="Found" /> : <ArrowRight />}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </article>
       </dialog>
     </div>

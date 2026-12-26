@@ -767,6 +767,13 @@ export function workstation(
         }
       });
       sun.shadow.dispose();
+      // Doodle and motion changes reuse this canvas. Undo the screen texture's
+      // upload flags before Three creates 3D textures on the next mount.
+      const gl = renderer.getContext();
+      if (!gl.isContextLost()) {
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      }
       renderer.dispose();
     },
   };

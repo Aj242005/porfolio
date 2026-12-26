@@ -1,3 +1,4 @@
+import { radius as worldRadius, portal, along, across, approach, sights } from "./atlas";
 import { STATIONS } from "../stations";
 
 // Local coordinates in metres. North is -Z, heading increases clockwise.
@@ -13,7 +14,7 @@ export const fields = [
 ].map(([x, z], id) => ({ x, z, id, title: STATIONS[id]?.title ?? "Home field" }));
 export const homeId = fields.length - 1;
 export const home = fields[homeId];
-export const radius = 312;
+export const radius = worldRadius;
 export const halfStrip = 42;
 export const halfWidth = 9.5;
 const surface = 1.01;
@@ -28,7 +29,8 @@ export type FlightState = ReturnType<Pilot["read"]>;
 // Local air velocity in metres per second. The central avenue is sheltered
 // by the tree line, and the ground layer decays before the flare.
 export function breeze(x: number, z: number, height: number, t: number) {
-  const exposed = smoothStep(clamp((height - 4) / 22, 0, 1));
+  // Monuments shelter the final approach from crosswind.
+  const exposed = portal(x, z, height, 110) ? 0 : smoothStep(clamp((height - 4) / 22, 0, 1));
   const channel = clamp(Math.abs(x) / 32 + (height - 17) / 26, 0.12, 1);
   const front = t * 0.74 + z * 0.019 - x * 0.013;
   return {
@@ -54,6 +56,7 @@ export class Pilot {
   parked = homeId;
   target = -1;
   waypoint = -1;
+  sight = -1;
   private entrySign = 1;
   private time = 0;
   private yaw = 0;
@@ -80,8 +83,9 @@ export class Pilot {
         d = radius * Math.sin(a);
       const x = this.x + Math.sin(this.heading) * d,
         z = this.z - Math.cos(this.heading) * d;
-      if (this.alt + radius * (1 - Math.cos(a)) < floor(x, z) + 3 || Math.hypot(x, z) > 310) return false;
-      if (Math.abs(z - 80) < 11 && Math.abs(x) < 16 && this.alt < 41) return false;
+      if (this.alt + radius * (1 - Math.cos(a)) < floor(x, z) + 3 || Math.hypot(x, z) > worldRadius - 2)
+        return false;
+      if (portal(x, z, this.alt, 4)) return false;
     }
     this.loopRadius = radius;
     this.loopBase = this.alt;
@@ -115,8 +119,9 @@ export class Pilot {
     const closest = fields
       .filter((f) => f.id !== this.lastDeparture)
       .sort((a, b) => separation(a, this) - separation(b, this))[0];
-    const point = fields[this.waypoint >= 0 ? this.waypoint : this.target];
+    const point = sights[this.sight] ?? fields[this.waypoint >= 0 ? this.waypoint : this.target];
     return {
+      sight: this.sight,
       waypoint: this.waypoint,
       bearing: point
         ? Math.round((angle(Math.atan2(point.x - this.x, this.z - point.z) - this.heading) * 180) / Math.PI)
@@ -151,7 +156,23 @@ export class Pilot {
     this.cancel();
     this.waypoint = id;
   }
+  explore(index: number, nearby = false) {
+    if (!sights[index] || this.phase === "landing") return;
+    this.cancel();
+    this.sight = index;
+    if (!nearby) return;
+    // Only the explicit "Start nearby" action resets position. A pinned
+    // landmark is a compass bearing and never applies steering.
+    Object.assign(this, approach(sights[index]));
+    this.phase = "cruise";
+    this.pitch = this.bank = this.lift = this.yaw = this.turnVelocity = this.time = 0;
+    this.loopRadius = this.loopAngle = this.driftX = this.driftZ = this.gust = 0;
+    this.speed = 19;
+    this.returning = false;
+    this.lastDeparture = -1;
+  }
   cancel() {
+    this.sight = -1;
     this.waypoint = -1;
     this.target = -1;
     this.final = false;
@@ -160,6 +181,7 @@ export class Pilot {
   guide(id: number) {
     if (this.phase === "landing" || (this.phase === "parked" && id === this.parked)) return;
     this.takeoff();
+    this.sight = -1;
     this.waypoint = -1;
     this.target = id;
     this.entrySign = this.z >= fields[id].z ? 1 : -1;
@@ -269,13 +291,27 @@ export class Pilot {
     const vx = Math.sin(this.heading),
       vz = -Math.cos(this.heading);
     const exposure = manual ? smoothStep(clamp((this.alt - 4) / 5, 0, 1)) : 0;
+    const inside = portal(this.x, this.z, before);
     this.x += (vx * this.speed + this.driftX * exposure) * dt;
     this.z += (vz * this.speed + this.driftZ * exposure) * dt;
 
+    // Slide along the opening rather than popping up through the roof
+    // when a turn would graze a pier. Both ends remain open.
+    if (
+      inside &&
+      Math.abs(along(inside, this.x, this.z)) <= inside.depth &&
+      !portal(this.x, this.z, before)
+    ) {
+      const side = across(inside, this.x, this.z);
+      const correction = clamp(side, -inside.half, inside.half) - side;
+      this.x += correction * inside.cos;
+      this.z -= correction * inside.sin;
+    }
+    const crossing = portal(this.x, this.z, before);
     const strip = this.runway();
     const canLand = this.phase !== "takeoff" && strip && (this.target < 0 || strip.id === this.target);
     // Keep terrain assistance out of the entire painted runway, including its ends.
-    if (!strip) {
+    if (!strip && !crossing) {
       const lookAhead = Math.min(34, 5 + this.speed * 0.85);
       for (let d = 0; d <= lookAhead; d += 2)
         clearance = Math.max(clearance, floor(this.x + vx * d, this.z + vz * d) - d * 0.46);
@@ -284,7 +320,8 @@ export class Pilot {
     this.lift += (vertical - this.lift) * damp(levelOff ? 6.6 : vertical === 0 ? 8 : 5.4);
     if (clearance > this.alt) this.lift = Math.max(this.lift, Math.min(38, (clearance - this.alt) * 5));
     const lower = strip ? surface : Math.max(surface + 0.65, floor(this.x, this.z));
-    this.alt = clamp(this.alt + this.lift * dt, lower, 106);
+    this.alt = clamp(this.alt + this.lift * dt, lower, crossing?.roof ?? 106);
+    if (crossing && this.alt >= crossing.roof && this.lift > 0) this.lift = 0;
     if (canLand && this.alt <= surface && this.lift <= 0) {
       this.parked = strip.id;
       this.phase = "landing";

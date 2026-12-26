@@ -933,9 +933,9 @@
   position: absolute;
   display: grid;
   place-items: center;
-  width: 16%;
+  width: 12%;
   aspect-ratio: 1;
-  font: 700 12px var(--serif);
+  font: 700 clamp(8px, 0.8vw, 12px) var(--serif);
   background: #ffecc6;
   color: var(--navy);
   border-radius: 50%;
@@ -1027,10 +1027,11 @@
 }
 .air .route-book {
   pointer-events: auto;
-  width: min(92vw, 630px);
+  padding: 0;
+  width: min(94vw, 680px);
 }
 .route-book article {
-  padding: clamp(25px, 4vw, 48px);
+  padding: clamp(17px, 3vw, 34px);
 }
 .air .route-book h2 {
   font-size: clamp(25px, 4vw, 45px);
@@ -1038,8 +1039,8 @@
 }
 .route-book p {
   font-size: 15px;
-  line-height: 1.6;
-  margin: 16px 0;
+  line-height: 1.45;
+  margin: 12px 0;
 }
 .runways {
   display: grid;
@@ -1075,7 +1076,7 @@
   border-radius: 20px;
   padding: 22px;
   width: min(90vw, 430px);
-  max-height: 72dvh;
+  max-height: min(72dvh, calc(100dvh - 136px));
   overflow: auto;
   pointer-events: auto;
 }
@@ -1116,9 +1117,6 @@
   }
   .radar-face {
     width: 92px;
-  }
-  .radar-face i {
-    font-size: 10px;
   }
   .instruments {
     top: 82px;
@@ -1732,9 +1730,6 @@
   color: #ffa892;
 }
 @media (max-width: 405px) {
-  .route-book article {
-    padding: 21px 16px;
-  }
   .autopilot {
     gap: 2px;
   }
@@ -1945,7 +1940,8 @@
   }
 }
 .air .model-controls .lab-link {
-  top: calc(50% + var(--unit) * 3.28 - 22px);
+  /* Leave the rotated link clear of the oscilloscope's touch target. */
+  top: calc(50% + max(var(--unit) * 3.28 - 22px, var(--unit) * 2.46 + 6px, var(--unit) * 1.51 + 28px));
   left: calc(50% + var(--unit) * 3.82);
   transform: translateX(-50%) rotate(-7deg);
   font: 600 clamp(16px, calc(var(--unit) * 0.37), 32px) / 1 var(--pen);
@@ -1962,7 +1958,13 @@
   margin-top: -0.82em;
 }
 @container (max-height:250px) {
+  .air .model-controls .pick-star {
+    min-width: 32px;
+    min-height: 32px;
+  }
   .air .model-controls .lab-link {
+    min-height: 34px;
+    top: calc(50% + max(var(--unit) * 3.28, var(--unit) * 1.51 + 43px) - 17px);
     left: calc(50% + var(--unit) * 4.15);
     font-size: 14px;
   }
@@ -2464,5 +2466,324 @@
   }
   .dispatch .receiver {
     margin: 9px 0 10px;
+  }
+}
+
+/* The atlas and the cockpit use the same scale for every route. */
+.radar-face b {
+  position: absolute;
+  width: 6%;
+  aspect-ratio: 1;
+  border: 1px solid #ffe099;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.radar-face b.seen {
+  background: #ffc66a;
+}
+.radar-face b.planned {
+  background: #ff7036;
+  outline: 2px solid #fff7d9;
+}
+.air .radar-face svg {
+  width: 15%;
+  height: 15%;
+}
+.atlas-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  padding-right: 36px;
+}
+.air .atlas-title h2 {
+  margin: 0;
+  line-height: 1.08;
+}
+.atlas-title > span {
+  font: 700 clamp(20px, 3vw, 25px) / 1 var(--pen);
+  color: #206456;
+  rotate: -4deg;
+}
+.atlas-tabs {
+  display: flex;
+  margin: 12px 0;
+  border-bottom: 1px solid #bc976a;
+  gap: clamp(5px, 4vw, 32px);
+}
+.air .atlas-tabs button {
+  font: 600 clamp(14px, 4vw, 19px) var(--serif);
+  position: relative;
+  padding: 0 2px;
+}
+.atlas-tabs button[aria-pressed="true"] {
+  color: var(--red);
+}
+.atlas-tabs button[aria-pressed="true"]::after {
+  position: absolute;
+  content: "";
+  bottom: -4px;
+  width: 100%;
+  height: 6px;
+  border-top: 3px solid;
+  border-radius: 50%;
+  rotate: -2deg;
+}
+.route-book .autopilot {
+  margin-top: 0;
+}
+.sight-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 22px;
+}
+.air .sight-list button {
+  justify-content: flex-start;
+  text-align: left;
+  padding: 12px 0;
+  border-bottom: 1px solid #cdb392;
+  line-height: 1.3;
+  font-size: 16px;
+}
+.sight-list small {
+  display: block;
+  font:
+    600 13px/1.6 "Manrope Variable",
+    sans-serif;
+  color: #6e5339;
+}
+.air .landmark {
+  width: 46px;
+  height: 42px;
+  color: #a23d25;
+}
+.sight-list button > svg:last-child {
+  margin-left: auto;
+  width: 16px;
+}
+.sight-list .found :is(.landmark, svg) {
+  color: #1d6b58;
+}
+.air .sight-list button:hover {
+  color: #ab321c;
+  translate: none;
+}
+.air .bearing small {
+  display: block;
+  margin: 3px 0;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.air .flight-note .bearing {
+  padding-block: 4px;
+}
+.air .flight-note .bearing button {
+  flex: 0 0 44px;
+}
+
+.air dialog {
+  overflow-wrap: anywhere;
+}
+.air dialog :is(article, button, p, section) {
+  min-width: 0;
+}
+@media (max-width: 595px) {
+  .air .sight-list button {
+    font-size: 14px;
+    padding: 7px 0;
+  }
+  .sight-list {
+    grid-template-columns: 1fr;
+  }
+  .air .landmark {
+    width: 37px;
+    height: 34px;
+  }
+  .sight-list small {
+    font-size: 12px;
+  }
+  .route-book p {
+    font-size: 13px;
+  }
+  .atlas-tabs {
+    justify-content: space-between;
+    gap: 0;
+  }
+}
+@media (max-width: 380px) {
+  .air .atlas-tabs button {
+    font-size: 13px;
+  }
+  .air .autopilot button {
+    font-size: 12px;
+    padding: 0 2px;
+  }
+  .air .stick {
+    gap: 3px;
+  }
+  .air .stick + .flight-note {
+    width: 94%;
+  }
+}
+@media (max-height: 540px) {
+  .air .sky :is(.return, .exit) {
+    width: 44px;
+    padding: 0;
+    min-height: 44px;
+  }
+  .air .sky :is(.return, .exit) span {
+    display: none;
+  }
+  .air .stick {
+    bottom: max(9px, env(safe-area-inset-bottom));
+  }
+  .air .stick + .flight-note {
+    bottom: max(59px, calc(env(safe-area-inset-bottom) + 50px));
+  }
+  .air .flight-note {
+    width: min(69vw, 430px);
+    bottom: 12px;
+  }
+  .air .flight-note .bearing small {
+    display: none;
+  }
+  .air .flight-note > span {
+    font-size: 12px;
+  }
+  .air .route-book article {
+    padding: 16px 22px;
+  }
+  .air .route-book .close-page {
+    top: 3px;
+    right: 10px;
+  }
+  .air .sight-list button {
+    font-size: 14px;
+    padding: 6px 0;
+  }
+  .atlas-tabs {
+    margin: 10px 0;
+  }
+  .air .instruments {
+    top: 14px;
+    left: 39%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+  .air .radar-stack {
+    top: 62px;
+  }
+  .air .radar-face {
+    width: 74px;
+  }
+  .air .sky .radar {
+    padding: 5px;
+    font-size: 12px;
+  }
+  .air .sky-toolbar {
+    top: 62px;
+  }
+}
+
+.air .flight-note > span {
+  flex-basis: auto;
+  max-width: 100%;
+}
+.air .flight-note > span:has(+ button) {
+  flex-basis: 100%;
+}
+.air .stick + .flight-note > span:has(+ button) {
+  flex-basis: auto;
+}
+.air .stick + .flight-note > button {
+  min-height: 44px;
+}
+.air .instruments {
+  white-space: nowrap;
+}
+.air .flight-note {
+  pointer-events: none;
+}
+.air .flight-note button {
+  pointer-events: auto;
+}
+
+@media (max-height: 540px) and (max-width: 595px) and (orientation: landscape) {
+  .sight-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 12px;
+  }
+  .air .sight-list button {
+    font-size: 13px;
+  }
+  .air .sight-list button > svg:last-child:not([aria-label]) {
+    display: none;
+  }
+}
+@media (max-height: 540px) and (orientation: portrait) {
+  .air.desk .invitation {
+    top: 12%;
+  }
+  .air.desk .route-intro {
+    display: none;
+  }
+  .air.desk .miniature {
+    top: 42%;
+    height: 46%;
+  }
+}
+@media (max-height: 540px) and (max-width: 449px) {
+  .air .sky .radar-face {
+    width: 68px;
+  }
+  .air .sky .radar-stack {
+    display: grid;
+    gap: 4px;
+  }
+  .air .sky .instruments {
+    top: 70px;
+    left: auto;
+    right: 3%;
+    transform: none;
+  }
+  .air .sky .sky-toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, 44px);
+    top: 110px;
+    border-radius: 22px;
+  }
+  .air .sky .stick {
+    bottom: 62px;
+  }
+  .air .sky .flight-note {
+    width: 94%;
+    bottom: 63px;
+  }
+  .air .sky .stick + .flight-note {
+    bottom: 112px;
+  }
+}
+@media (max-height: 640px) and (orientation: portrait) {
+  .air .flight-note .bearing small {
+    display: none;
+  }
+  .air .sky .instruments {
+    right: 3%;
+  }
+  .air .sky .sky-toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, 44px);
+    border-radius: 22px;
+  }
+  .air .sky .flight-note {
+    gap: 5px;
+  }
+  .air .sky .flight-note button {
+    padding: 6px 13px;
+  }
+  .air .sky .flight-note button {
+    min-height: 44px;
+  }
+  .air .sky .stick + .flight-note {
+    width: 94%;
   }
 }
